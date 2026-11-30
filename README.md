@@ -1,0 +1,45 @@
+# Tablero de sesiones de Claude
+
+Un kanban local con todas tus sesiones de Claude Code: terminal (CLI), app de escritorio y VS Code. Sirve para no olvidar sesiones que dejaste a medias.
+
+## Uso
+
+```bash
+npm start
+```
+
+Luego abre http://localhost:4777. No necesita `npm install`, solo Node 18 o más nuevo.
+
+## De dónde salen los datos
+
+Todas las variantes de Claude Code guardan cada sesión en `~/.claude/projects/<carpeta>/<id>.jsonl`. El tablero solo **lee** esos archivos. Lo único que escribe es `data/board.json`, donde quedan tus notas, las columnas que cambias a mano y las sesiones fijadas.
+
+Por cada sesión muestra:
+
+- el título (el que le pusiste, o el que generó Claude) y el proyecto, la carpeta, la rama y el enlace al repo
+- el origen: CLI, escritorio o VS Code
+- el resumen de "dónde quedó" que Claude escribe cuando te alejas, si existe
+- tu último mensaje y la última respuesta de Claude
+- el estado actual del repo: cuántos archivos tiene sin commit
+- el comando para retomarla (`claude --resume <id>`) y un botón que lo abre en Terminal
+
+## Columnas
+
+| Columna | Regla automática |
+|---|---|
+| Activa | Actividad en los últimos 15 min y Claude no ha terminado su turno |
+| Esperándote | Menos de 3 días sin actividad |
+| Olvidada | 3 días o más sin actividad |
+| Terminada | Solo a mano (arrastra la tarjeta) |
+
+Si mueves una tarjeta a mano, se queda ahí hasta que la sesión tenga actividad nueva; entonces vuelve a la regla automática. Las sesiones con más de 30 días se ocultan, salvo que actives "Mostrar antiguas".
+
+Puedes cambiar los umbrales con variables de entorno:
+
+```bash
+ACTIVE_MINUTES=10 FORGOTTEN_DAYS=2 OLD_DAYS=60 PORT=4777 npm start
+```
+
+## Seguridad
+
+El servidor solo escucha en `127.0.0.1` y rechaza peticiones de otros orígenes, para que ninguna página web abierta en tu navegador pueda usarlo.

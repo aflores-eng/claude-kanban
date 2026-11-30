@@ -1,0 +1,8 @@
+{
+  "name": "claude-sessions-kanban",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tablero kanban local con tus sesiones de Claude Code (CLI, escritorio y VS Code)",
+  "scripts": { "start": "node src/server.js" },
+  "engines": { "node": ">=18" }
+}
