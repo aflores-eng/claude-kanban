@@ -39,6 +39,22 @@ function cleanPrompt(t) {
     .trim();
 }
 
+function localDay(iso) {
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function addUsage(acc, u) {
+  acc = acc || { costUSD: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+  acc.costUSD += u.costUSD || 0;
+  acc.inputTokens += u.inputTokens || 0;
+  acc.outputTokens += u.outputTokens || 0;
+  acc.cacheReadTokens += u.cacheReadInputTokens || 0;
+  acc.cacheWriteTokens += u.cacheCreationInputTokens || 0;
+  return acc;
+}
+
 function parseFile(filePath) {
   const sessionId = path.basename(filePath, '.jsonl');
   const s = {
@@ -64,9 +80,13 @@ function parseFile(filePath) {
     userMessages: 0,
     assistantMessages: 0,
     costUSD: null,
+    costByDay: {}, // 'YYYY-MM-DD' (hora local) -> USD gastado ese día
+    models: {}, // modelo -> { costUSD, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }
     linesAdded: null,
     linesRemoved: null,
   };
+  let lastTs = null;
+  let prevCost = 0;
 
   let raw;
   try {
@@ -90,6 +110,7 @@ function parseFile(filePath) {
     if (d.entrypoint && !s.entrypoint) s.entrypoint = d.entrypoint;
     if (d.version) s.version = d.version;
     if (d.timestamp) {
+      lastTs = d.timestamp;
       if (!s.created || d.timestamp < s.created) s.created = d.timestamp;
       if (!s.updated || d.timestamp > s.updated) s.updated = d.timestamp;
     }
@@ -107,11 +128,26 @@ function parseFile(filePath) {
       case 'last-prompt':
         if (d.lastPrompt) s.lastPrompt = d.lastPrompt;
         break;
-      case 'cost-state':
+      case 'cost-state': {
+        // totalCostUSD es acumulado; la diferencia con el anterior se asigna al día de la última actividad.
+        const total = Number(d.totalCostUSD) || 0;
+        const delta = total >= prevCost ? total - prevCost : total;
+        prevCost = total;
+        if (delta > 0 && lastTs) {
+          const day = localDay(lastTs);
+          s.costByDay[day] = (s.costByDay[day] || 0) + delta;
+        }
+        if (d.modelUsage) {
+          s.models = {};
+          for (const [m, u] of Object.entries(d.modelUsage)) {
+            s.models[m.replace(/\[1m\]$/, '')] = addUsage(s.models[m.replace(/\[1m\]$/, '')], u);
+          }
+        }
         s.costUSD = d.totalCostUSD ?? s.costUSD;
         s.linesAdded = d.totalLinesAdded ?? s.linesAdded;
         s.linesRemoved = d.totalLinesRemoved ?? s.linesRemoved;
         break;
+      }
       case 'system':
         if (d.subtype === 'away_summary' && d.content) {
           s.awaySummary = String(d.content).replace(/\s*\(disable recaps in \/config\)\s*$/, '');

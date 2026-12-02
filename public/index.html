@@ -4,268 +4,53 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sesiones de Claude</title>
-<style>
-  :root {
-    --bg: #f6f5f2; --panel: #ffffff; --card: #ffffff; --border: #e4e1da; --text: #1f1e1c; --muted: #6f6b63;
-    --accent: #c4623a; --chip: #f0ede7; --shadow: 0 1px 2px rgba(0,0,0,.06);
-    --c-activa: #2f8f5b; --c-esperando: #c48a1a; --c-olvidada: #c4473a; --c-terminada: #7a7670;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #1b1a18; --panel: #24231f; --card: #2b2a26; --border: #3a3832; --text: #ece9e2; --muted: #a29d93;
-      --accent: #e07b52; --chip: #35332e; --shadow: none;
-      --c-activa: #4cb87d; --c-esperando: #e0a93a; --c-olvidada: #e06b5e; --c-terminada: #9a958c;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel); position: sticky; top: 0; z-index: 5; }
-  header h1 { font-size: 16px; margin: 0 12px 0 0; }
-  input[type=search], select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font: inherit; }
-  input[type=search] { width: 260px; max-width: 100%; }
-  label.toggle { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
-  .live { margin-left: auto; color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-  .dot.on { background: var(--c-activa); }
-
-  main { display: grid; grid-template-columns: repeat(4, minmax(260px, 1fr)); gap: 14px; padding: 16px 20px; overflow-x: auto; min-height: calc(100vh - 62px); }
-  .col { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; min-height: 200px; }
-  .col.over { outline: 2px dashed var(--accent); outline-offset: -4px; }
-  .col h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; margin: 0; padding: 12px 14px 4px; display: flex; gap: 8px; align-items: center; }
-  .col h2 .count { color: var(--muted); font-weight: 500; }
-  .col .hint { color: var(--muted); font-size: 12px; padding: 0 14px 8px; }
-  .col .list { padding: 6px 10px 12px; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
-  .swatch { width: 10px; height: 10px; border-radius: 3px; }
-
-  .card { background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--colc); border-radius: 9px; padding: 10px 11px; cursor: pointer; box-shadow: var(--shadow); }
-  .card:hover { border-color: var(--accent); border-left-color: var(--colc); }
-  .card.dragging { opacity: .4; }
-  .card .t { font-weight: 600; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .card .s { color: var(--muted); font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 6px; }
-  .meta { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 11.5px; color: var(--muted); }
-  .chip { background: var(--chip); border-radius: 6px; padding: 1px 6px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-  .chip.warn { color: var(--c-olvidada); }
-  .chip.you { color: var(--c-esperando); }
-  .when { margin-left: auto; }
-
-  aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(560px, 100vw); background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0,0,0,.15); transform: translateX(100%); visibility: hidden; transition: transform .18s, visibility .18s; z-index: 10; display: flex; flex-direction: column; }
-  aside.open { transform: none; visibility: visible; }
-  aside .head { padding: 16px 18px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: flex-start; }
-  aside .head h3 { margin: 0; font-size: 17px; flex: 1; }
-  aside .body { padding: 14px 18px 30px; overflow-y: auto; }
-  aside section { margin-bottom: 16px; }
-  aside section h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-  .box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow-y: auto; font-size: 13px; }
-  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; font-size: 13px; }
-  .kv div:nth-child(odd) { color: var(--muted); }
-  .kv code, code.cmd { font: 12px ui-monospace, Menlo, monospace; word-break: break-all; }
-  code.cmd { display: block; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
-  textarea { width: 100%; min-height: 90px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font: inherit; resize: vertical; }
-  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  button { font: inherit; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 8px; padding: 6px 11px; cursor: pointer; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button:hover { filter: brightness(1.05); }
-  .x { border: none; background: none; font-size: 20px; line-height: 1; color: var(--muted); padding: 2px 6px; }
-  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
-  .toast.show { opacity: 1; }
-  .empty { color: var(--muted); font-size: 12.5px; text-align: center; padding: 18px 6px; }
-  @media (max-width: 700px) { main { grid-template-columns: 1fr; padding: 12px 16px; } header { padding: 12px 16px; } }
-</style>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header>
-  <h1>Sesiones de Claude</h1>
-  <input type="search" id="q" placeholder="Buscar título, prompt, resumen…">
-  <select id="project"><option value="">Todos los proyectos</option></select>
-  <select id="origin">
-    <option value="">Todos los orígenes</option>
-    <option value="cli">Terminal (CLI)</option>
-    <option value="claude-desktop">App de escritorio</option>
-    <option value="claude-vscode">VS Code</option>
-  </select>
-  <label class="toggle"><input type="checkbox" id="showOld"> Mostrar antiguas</label>
-  <span class="live"><span class="dot" id="dot"></span><span id="liveText">conectando…</span></span>
+<header class="top">
+  <div class="brand">
+    <h1>Sesiones de Claude</h1>
+    <p class="sub" id="totals">Leyendo tus sesiones…</p>
+  </div>
+  <div class="live" id="live" role="status"><span class="live-dot"></span><span id="liveText">Conectando</span></div>
 </header>
-<main id="board"><div class="empty">Leyendo tus sesiones…</div></main>
 
-<aside id="detail">
-  <div class="head"><h3 id="dTitle"></h3><button class="x" id="dClose" title="Cerrar">×</button></div>
-  <div class="body" id="dBody"></div>
+<div class="toolbar" role="search">
+  <label class="search">
+    <span class="sr-only">Buscar sesiones</span>
+    <span class="search-icon" data-icon="search"></span>
+    <input type="search" id="q" placeholder="Buscar sesiones" title="Busca en el título, los mensajes, el resumen y tus notas" autocomplete="off">
+    <kbd aria-hidden="true">/</kbd>
+  </label>
+  <label class="field">
+    <span class="sr-only">Proyecto</span>
+    <select id="project"><option value="">Todos los proyectos</option></select>
+  </label>
+  <div class="segmented" id="origin" role="radiogroup" aria-label="Origen">
+    <button type="button" role="radio" data-value="" aria-checked="true">Todos</button>
+    <button type="button" role="radio" data-value="cli" aria-checked="false"><span data-icon="terminal-2"></span>CLI</button>
+    <button type="button" role="radio" data-value="claude-desktop" aria-checked="false"><span data-icon="device-desktop"></span>Escritorio</button>
+    <button type="button" role="radio" data-value="claude-vscode" aria-checked="false"><span data-icon="brand-vscode"></span>VS Code</button>
+  </div>
+  <label class="check"><input type="checkbox" id="showOld"> Incluir sesiones de más de 30 días</label>
+</div>
+
+<section class="kpis" id="kpis" aria-label="Indicadores"></section>
+<p class="footnote">El costo es una estimación de Claude Code: lo que costarían los tokens de cada sesión a precio de API. Con un plan Pro o Max no es lo que pagas, pero sirve para comparar sesiones y proyectos.</p>
+
+<main class="board" id="board" aria-label="Tablero"></main>
+
+<aside class="panel" id="detail" role="dialog" aria-modal="false" aria-labelledby="dTitle" hidden>
+  <div class="panel-head">
+    <h2 id="dTitle"></h2>
+    <button type="button" class="icon-btn" id="dClose" aria-label="Cerrar detalle"><span data-icon="x"></span></button>
+  </div>
+  <div class="panel-body" id="dBody"></div>
 </aside>
-<div class="toast" id="toast"></div>
 
-<script>
-const COLS = {
-  activa:    { name: 'Activa',       hint: 'Trabajando ahora mismo' },
-  esperando: { name: 'Esperándote',  hint: 'Terminó o te preguntó algo; retómala' },
-  olvidada:  { name: 'Olvidada',     hint: 'Sin actividad hace días' },
-  terminada: { name: 'Terminada',    hint: 'Arrastra aquí lo que ya cerraste' },
-};
-const ORIGIN = { cli: 'CLI', 'claude-desktop': 'Escritorio', 'claude-vscode': 'VS Code' };
-let data = { sessions: [], config: {} };
-let openId = null;
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-const $ = (id) => document.getElementById(id);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-
-function ago(iso) {
-  const s = (Date.now() - Date.parse(iso)) / 1000;
-  if (s < 60) return 'ahora';
-  if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
-  if (s < 86400) return `hace ${Math.floor(s / 3600)} h`;
-  const d = Math.floor(s / 86400);
-  return d === 1 ? 'ayer' : `hace ${d} días`;
-}
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 1800); }
-function resumeCmd(s) { return `cd '${(s.cwd || '').replace(/'/g, "'\\''")}' && claude --resume ${s.id}`; }
-
-async function api(path, body) {
-  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j;
-}
-
-async function load() {
-  data = await api('/api/sessions');
-  const sel = $('project'), cur = sel.value;
-  const projects = [...new Set(data.sessions.map((s) => s.project))].sort((a, b) => a.localeCompare(b));
-  sel.replaceChildren(el('option', null, 'Todos los proyectos'), ...projects.map((p) => { const o = el('option', null, p); o.value = p; return o; }));
-  sel.firstChild.value = '';
-  sel.value = projects.includes(cur) ? cur : '';
-  render();
-  if (openId) showDetail(openId, true);
-}
-
-function filtered() {
-  const q = $('q').value.trim().toLowerCase();
-  const p = $('project').value, o = $('origin').value, old = $('showOld').checked;
-  return data.sessions.filter((s) => {
-    if (p && s.project !== p) return false;
-    if (o && s.entrypoint !== o) return false;
-    if (!old && s.old && s.column !== 'activa' && !s.pinned && !(s.manual && s.column !== 'terminada')) return false;
-    if (q) {
-      const hay = [s.title, s.firstPrompt, s.lastPrompt, s.summary, s.notes, s.project, s.branch].join(' ').toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-}
-
-function render() {
-  const list = filtered();
-  const board = $('board');
-  board.replaceChildren();
-  for (const key of Object.keys(COLS)) {
-    const items = list.filter((s) => s.column === key);
-    const col = el('section', 'col');
-    col.style.setProperty('--colc', `var(--c-${key})`);
-    const h = el('h2');
-    const sw = el('span', 'swatch'); sw.style.background = `var(--c-${key})`;
-    h.append(sw, el('span', null, COLS[key].name), el('span', 'count', String(items.length)));
-    const listEl = el('div', 'list');
-    if (!items.length) listEl.append(el('div', 'empty', 'Nada por aquí'));
-    for (const s of items) listEl.append(card(s, key));
-    col.append(h, el('div', 'hint', COLS[key].hint), listEl);
-    col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('over'); });
-    col.addEventListener('dragleave', () => col.classList.remove('over'));
-    col.addEventListener('drop', async (e) => {
-      e.preventDefault(); col.classList.remove('over');
-      const id = e.dataTransfer.getData('text/plain');
-      const s = data.sessions.find((x) => x.id === id);
-      if (!s || s.column === key) return;
-      s.column = key; render();
-      await api(`/api/sessions/${id}`, { column: key }).catch((err) => toast(err.message));
-    });
-    board.append(col);
-  }
-}
-
-function card(s, key) {
-  const c = el('div', 'card');
-  c.style.setProperty('--colc', `var(--c-${key})`);
-  c.draggable = true;
-  c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', s.id); c.classList.add('dragging'); });
-  c.addEventListener('dragend', () => c.classList.remove('dragging'));
-  c.addEventListener('click', () => showDetail(s.id));
-  c.append(el('div', 't', (s.pinned ? '📌 ' : '') + s.title));
-  const sub = s.summary || s.notes || s.lastPrompt;
-  if (sub) c.append(el('div', 's', sub));
-  const meta = el('div', 'meta');
-  meta.append(el('span', 'chip', s.project));
-  if (s.branch && s.branch !== 'HEAD') meta.append(el('span', 'chip', '⎇ ' + s.branch));
-  meta.append(el('span', 'chip', ORIGIN[s.entrypoint] || s.entrypoint || '?'));
-  if (s.git && s.git.dirty) meta.append(el('span', 'chip warn', `${s.git.dirty} sin commit`));
-  if (s.lastRole === 'assistant' && key !== 'terminada' && key !== 'activa') meta.append(el('span', 'chip you', 'tu turno'));
-  meta.append(el('span', 'when', ago(s.updated)));
-  c.append(meta);
-  return c;
-}
-
-function section(title, ...children) { const s = el('section'); s.append(el('h4', null, title), ...children); return s; }
-
-function showDetail(id, keepScroll) {
-  const s = data.sessions.find((x) => x.id === id);
-  if (!s) return closeDetail();
-  openId = id;
-  $('dTitle').textContent = s.title;
-  const body = $('dBody');
-  const scroll = body.scrollTop;
-  body.replaceChildren();
-
-  const kv = el('div', 'kv');
-  const add = (k, v) => { kv.append(el('div', null, k)); const d = el('div'); if (v instanceof Node) d.append(v); else d.textContent = v ?? '—'; kv.append(d); };
-  add('Proyecto', s.project);
-  const cwd = el('code', null, s.cwd || '—'); add('Carpeta', cwd);
-  add('Rama', s.branch || '—');
-  if (s.git && s.git.remote) { const a = el('a', null, s.git.remote.replace(/^https?:\/\//, '')); a.href = s.git.remote; a.target = '_blank'; a.rel = 'noopener'; add('Repo', a); }
-  if (s.git && s.git.missing) add('Estado', 'La carpeta ya no existe');
-  else if (s.git && s.git.root) add('Repo ahora', `${s.git.branch || '?'} · ${s.git.dirty ? s.git.dirty + ' archivos sin commit' : 'limpio'}`);
-  add('Origen', ORIGIN[s.entrypoint] || s.entrypoint);
-  add('Columna', COLS[s.column].name + (s.manual ? ' (manual)' : ' (automática)'));
-  add('Creada', new Date(s.created).toLocaleString());
-  add('Últ. actividad', `${new Date(s.updated).toLocaleString()} (${ago(s.updated)})`);
-  add('Mensajes', String(s.messages));
-  if (s.costUSD != null) add('Costo', `$${s.costUSD.toFixed(2)} USD` + (s.linesAdded != null ? ` · +${s.linesAdded} / −${s.linesRemoved} líneas` : ''));
-  add('ID', el('code', null, s.id));
-  body.append(section('Datos', kv));
-
-  const cmd = el('code', 'cmd', resumeCmd(s));
-  const bOpen = el('button', 'primary', 'Abrir en Terminal');
-  bOpen.onclick = () => api(`/api/sessions/${s.id}/open`, {}).then(() => toast('Abriendo en Terminal…')).catch((e) => toast(e.message));
-  const bCopy = el('button', null, 'Copiar comando');
-  bCopy.onclick = () => navigator.clipboard.writeText(resumeCmd(s)).then(() => toast('Comando copiado'));
-  const bPin = el('button', null, s.pinned ? 'Desfijar' : 'Fijar arriba');
-  bPin.onclick = () => api(`/api/sessions/${s.id}`, { pinned: !s.pinned }).then(load);
-  const btns = el('div', 'btns'); btns.append(bOpen, bCopy, bPin);
-  if (s.manual) { const bAuto = el('button', null, 'Volver a automática'); bAuto.onclick = () => api(`/api/sessions/${s.id}`, { column: null }).then(load); btns.append(bAuto); }
-  body.append(section('Retomar', cmd, btns));
-
-  const ta = el('textarea'); ta.value = s.notes; ta.placeholder = 'Qué quedó pendiente, siguiente paso, links…';
-  ta.addEventListener('blur', () => { if (ta.value !== s.notes) api(`/api/sessions/${s.id}`, { notes: ta.value }).then(() => { s.notes = ta.value; toast('Nota guardada'); render(); }); });
-  body.append(section('Mis notas', ta));
-
-  if (s.summary) body.append(section(`Resumen de Claude (${ago(s.summaryAt || s.updated)})`, el('div', 'box', s.summary)));
-  if (s.lastPrompt) body.append(section('Tu último mensaje', el('div', 'box', s.lastPrompt)));
-  if (s.lastAssistantText) body.append(section('Última respuesta de Claude', el('div', 'box', s.lastAssistantText.slice(-4000))));
-  if (s.firstPrompt && s.firstPrompt !== s.lastPrompt) body.append(section('Cómo empezó', el('div', 'box', s.firstPrompt.slice(0, 3000))));
-
-  $('detail').classList.add('open');
-  if (keepScroll) body.scrollTop = scroll;
-}
-function closeDetail() { openId = null; $('detail').classList.remove('open'); }
-$('dClose').onclick = closeDetail;
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDetail(); });
-for (const id of ['q', 'project', 'origin', 'showOld']) $(id).addEventListener('input', render);
-
-function connect() {
-  const es = new EventSource('/api/events');
-  es.onopen = () => { $('dot').classList.add('on'); $('liveText').textContent = 'en vivo'; };
-  es.onerror = () => { $('dot').classList.remove('on'); $('liveText').textContent = 'reconectando…'; };
-  es.addEventListener('change', () => { if (document.activeElement?.tagName !== 'TEXTAREA') load(); });
-}
-load().catch((e) => toast(e.message));
-connect();
-</script>
+<script src="icons.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

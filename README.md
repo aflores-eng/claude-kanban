@@ -23,6 +23,23 @@ Por cada sesión muestra:
 - el estado actual del repo: cuántos archivos tiene sin commit
 - el comando para retomarla (`claude --resume <id>`) y un botón que lo abre en Terminal
 
+## Indicadores
+
+Arriba del tablero hay cuatro indicadores que respetan los filtros de proyecto y origen:
+
+- **Pendientes:** sesiones en Esperándote y Olvidada.
+- **Costo estimado, 7 días:** comparado con los 7 días anteriores, con una barra por día de las últimas dos semanas.
+- **Costo estimado, 30 días:** reparto por modelo y los tres proyectos que más gastaron.
+- **Archivos sin commit:** en los repos de sesiones que no están terminadas.
+
+### Qué es el costo
+
+Claude Code guarda en cada transcript un registro `cost-state` con `totalCostUSD`: lo que costarían los tokens de esa sesión a precio de API, más el detalle por modelo. El tablero reparte ese acumulado por día según cuándo hubo actividad. Si usas un plan Pro o Max, no es lo que pagas; sirve para comparar sesiones y proyectos.
+
+## Diseño
+
+El rediseño siguió las reglas de [impeccable](https://github.com/pbakaus/impeccable) en tres iteraciones; el detalle está en [docs/design-iterations.md](docs/design-iterations.md). Los íconos son de [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT), en SVG en línea en `public/icons.js`.
+
 ## Columnas
 
 | Columna | Regla automática |

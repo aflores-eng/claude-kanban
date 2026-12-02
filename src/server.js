@@ -116,6 +116,8 @@ async function buildSessions() {
         lastRole: s.lastRole,
         messages: s.userMessages + s.assistantMessages,
         costUSD: s.costUSD,
+        costByDay: s.costByDay,
+        models: s.models,
         linesAdded: s.linesAdded,
         linesRemoved: s.linesRemoved,
         git: gits[s.cwd] || null,
