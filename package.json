@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "description": "Tablero kanban local con tus sesiones de Claude Code (CLI, escritorio y VS Code)",
-  "scripts": { "start": "node src/server.js" },
+  "scripts": { "start": "node src/server.js", "test": "node --test test/*.test.js" },
   "engines": { "node": ">=18" }
 }

@@ -4,12 +4,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { scanAll, PROJECTS_DIR, UUID_RE } = require('./scanner');
+const { createBoard } = require('./board');
 
 const PORT = Number(process.env.PORT || 4777);
 const HOST = '127.0.0.1';
 const ROOT = path.join(__dirname, '..');
 const DATA_DIR = process.env.KANBAN_DATA_DIR || path.join(ROOT, 'data');
-const BOARD_FILE = path.join(DATA_DIR, 'board.json');
 const PUBLIC_DIR = path.join(ROOT, 'public');
 
 // Reglas (en horas/días) para clasificar automáticamente.
@@ -20,20 +20,8 @@ const OLD_DAYS = Number(process.env.OLD_DAYS || 30);
 const COLUMNS = ['activa', 'esperando', 'olvidada', 'terminada'];
 
 // ---------- estado manual (columna, notas) ----------
-function loadBoard() {
-  try {
-    return JSON.parse(fs.readFileSync(BOARD_FILE, 'utf8'));
-  } catch {
-    return { sessions: {} };
-  }
-}
-let board = loadBoard();
-function saveBoard() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = BOARD_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(board, null, 2));
-  fs.renameSync(tmp, BOARD_FILE);
-}
+const board = createBoard(DATA_DIR);
+board.read(); // si hay que recuperar el archivo, o no se puede leer, mejor saberlo al arrancar
 
 // ---------- info de git por carpeta (con caché) ----------
 const gitCache = new Map(); // cwd -> { at, info }
@@ -91,9 +79,11 @@ async function buildSessions() {
   const cwds = [...new Set(sessions.map((s) => s.cwd).filter(Boolean))];
   const gits = Object.fromEntries(await Promise.all(cwds.map(async (c) => [c, await gitInfo(c)])));
 
+  const saved = board.read().sessions;
+
   return sessions
     .map((s) => {
-      const m = board.sessions[s.id] || {};
+      const m = saved[s.id] || {};
       const auto = autoColumn(s, now);
       // Una columna puesta a mano vale hasta que la sesión tenga actividad nueva.
       const manualValid = m.column && m.columnAt && Date.parse(s.updated) <= Date.parse(m.columnAt) + 5_000;
@@ -226,20 +216,18 @@ const server = http.createServer(async (req, res) => {
       }
 
       const body = await readJson(req);
-      const entry = board.sessions[id] || {};
-      if ('column' in body) {
+      if ('column' in body && body.column !== null && !COLUMNS.includes(body.column)) return send(res, 400, { error: 'columna inválida' });
+      board.update(id, (entry) => {
         if (body.column === null) {
           delete entry.column;
           delete entry.columnAt;
-        } else if (COLUMNS.includes(body.column)) {
+        } else if (body.column) {
           entry.column = body.column;
           entry.columnAt = new Date().toISOString();
-        } else return send(res, 400, { error: 'columna inválida' });
-      }
-      if ('notes' in body) entry.notes = String(body.notes).slice(0, 5000);
-      if ('pinned' in body) entry.pinned = Boolean(body.pinned);
-      board.sessions[id] = entry;
-      saveBoard();
+        }
+        if ('notes' in body) entry.notes = String(body.notes).slice(0, 5000);
+        if ('pinned' in body) entry.pinned = Boolean(body.pinned);
+      });
       notifyChange();
       return send(res, 200, { ok: true });
     }

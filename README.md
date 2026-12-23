@@ -12,7 +12,7 @@ Luego abre http://localhost:4777. No necesita `npm install`, solo Node 18 o más
 
 ## De dónde salen los datos
 
-Todas las variantes de Claude Code guardan cada sesión en `~/.claude/projects/<carpeta>/<id>.jsonl`. El tablero solo **lee** esos archivos. Lo único que escribe es `data/board.json`, donde quedan tus notas, las columnas que cambias a mano y las sesiones fijadas.
+Todas las variantes de Claude Code guardan cada sesión en `~/.claude/projects/<carpeta>/<id>.jsonl`. El tablero solo **lee** esos archivos. Lo único que escribe está en `data/`: `board.json`, donde quedan tus notas, las columnas que cambias a mano y las sesiones fijadas, y sus respaldos.
 
 Por cada sesión muestra:
 
@@ -58,6 +58,17 @@ Puedes cambiar los umbrales con variables de entorno:
 ```bash
 ACTIVE_MINUTES=10 FORGOTTEN_DAYS=2 OLD_DAYS=60 PORT=4777 npm start
 ```
+
+## Respaldos
+
+`data/board.json` no se puede reconstruir, así que cada cambio deja una copia en `data/backups/`:
+
+- `anterior.json`: cómo estaba justo antes del último cambio
+- `board-AAAA-MM-DD.json`: cómo empezó cada día con cambios; se guardan los últimos 14
+
+Si `board.json` falta o está dañado, el servidor usa la copia más nueva que sirva y lo avisa en la terminal. El archivo dañado se conserva como `data/board-danado-….json`. Para volver a un día anterior, copia ese respaldo sobre `data/board.json`.
+
+Las pruebas se corren con `npm test`.
 
 ## Seguridad
 
