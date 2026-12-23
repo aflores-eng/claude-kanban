@@ -62,7 +62,7 @@ async function gitInfo(cwd) {
 // ---------- clasificación ----------
 function autoColumn(s, now) {
   const ageMs = now - Date.parse(s.updated);
-  if (ageMs < ACTIVE_MINUTES * 60_000 && !(s.lastRole === 'assistant' && s.lastStopReason === 'end_turn')) return 'activa';
+  if (ageMs < ACTIVE_MINUTES * 60_000 && !s.askId && !(s.lastRole === 'assistant' && s.lastStopReason === 'end_turn')) return 'activa';
   if (ageMs < FORGOTTEN_DAYS * 86_400_000) return 'esperando';
   return 'olvidada';
 }
@@ -104,6 +104,8 @@ async function buildSessions() {
         summaryAt: s.awaySummaryAt,
         lastAssistantText: s.lastAssistantText,
         lastRole: s.lastRole,
+        turnId: s.turnId,
+        asking: Boolean(s.askId),
         messages: s.userMessages + s.assistantMessages,
         costUSD: s.costUSD,
         costByDay: s.costByDay,
@@ -137,11 +139,15 @@ function openInTerminal(session) {
 // ---------- eventos en vivo (SSE) ----------
 const clients = new Set();
 let debounce = null;
+let firstPending = 0;
+// Espera una pausa de 800 ms, pero nunca más de 5 s: si otra sesión escribe sin parar, el aviso sale igual.
 function notifyChange() {
   clearTimeout(debounce);
+  firstPending = firstPending || Date.now();
   debounce = setTimeout(() => {
+    firstPending = 0;
     for (const res of clients) res.write('event: change\ndata: {}\n\n');
-  }, 800);
+  }, Math.min(800, Math.max(0, firstPending + 5000 - Date.now())));
 }
 try {
   fs.watch(PROJECTS_DIR, { recursive: true }, (_e, file) => {

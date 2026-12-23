@@ -7,6 +7,9 @@ const os = require('node:os');
 const PROJECTS_DIR = process.env.CLAUDE_PROJECTS_DIR || path.join(os.homedir(), '.claude', 'projects');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// Herramientas con las que Claude se detiene hasta que contestas.
+const ASK_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode']);
+
 const cache = new Map(); // filePath -> { mtimeMs, size, session }
 
 function textOf(content) {
@@ -75,6 +78,8 @@ function parseFile(filePath) {
     lastAssistantText: null,
     lastRole: null, // 'user' | 'assistant'
     lastStopReason: null,
+    turnId: null, // mensaje con el que Claude te dejó el turno: terminó o te preguntó algo
+    askId: null, // pregunta sin contestar
     created: null,
     updated: null,
     userMessages: 0,
@@ -157,6 +162,7 @@ function parseFile(filePath) {
       case 'user': {
         if (d.isMeta || !d.message) break;
         const content = d.message.content;
+        if (s.askId && Array.isArray(content) && content.some((c) => c && c.type === 'tool_result' && c.tool_use_id === s.askId)) s.askId = null;
         // Los resultados de herramientas llegan como mensajes "user"; no cuentan.
         if (Array.isArray(content) && content.some((c) => c && c.type === 'tool_result')) break;
         const t = textOf(content);
@@ -168,6 +174,7 @@ function parseFile(filePath) {
         s.lastPrompt = clean;
         s.lastRole = 'user';
         s.lastStopReason = null;
+        s.askId = null;
         break;
       }
       case 'assistant': {
@@ -179,6 +186,9 @@ function parseFile(filePath) {
         }
         s.lastRole = 'assistant';
         s.lastStopReason = d.message.stop_reason || s.lastStopReason;
+        const ask = Array.isArray(d.message.content) && d.message.content.find((c) => c && c.type === 'tool_use' && ASK_TOOLS.has(c.name));
+        if (ask) s.askId = s.turnId = ask.id;
+        else if (d.message.stop_reason === 'end_turn') s.turnId = d.message.id || d.uuid || null;
         break;
       }
     }

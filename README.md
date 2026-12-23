@@ -46,7 +46,7 @@ Interfaz al estilo de Jira. Las reglas están en [DESIGN.md](DESIGN.md), basadas
 
 | Columna | Regla automática |
 |---|---|
-| Activa | Actividad en los últimos 15 min y Claude no ha terminado su turno |
+| Activa | Actividad en los últimos 15 min y Claude no ha terminado su turno ni te hizo una pregunta |
 | Esperándote | Menos de 3 días sin actividad |
 | Olvidada | 3 días o más sin actividad |
 | Terminada | Solo a mano (arrastra la tarjeta) |
@@ -58,6 +58,12 @@ Puedes cambiar los umbrales con variables de entorno:
 ```bash
 ACTIVE_MINUTES=10 FORGOTTEN_DAYS=2 OLD_DAYS=60 PORT=4777 npm start
 ```
+
+## Avisos
+
+El botón **Avisos**, arriba a la derecha, prende las notificaciones del navegador. Llegan cuando una sesión pasa a Esperándote porque Claude terminó su turno, te hizo una pregunta o lleva 15 minutos sin actividad (quizá espera un permiso). Clic en el aviso abre esa sesión.
+
+Necesitan una pestaña del tablero abierta, aunque esté en segundo plano. Si estás viendo el tablero, sale solo un mensaje en la página.
 
 ## Respaldos
 

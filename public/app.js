@@ -85,7 +85,7 @@ function toast(msg, isError) {
   if (t.matches(':popover-open')) t.hidePopover();
   t.showPopover();
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.hidePopover(), isError ? 4000 : 1800);
+  toastTimer = setTimeout(() => t.hidePopover(), isError || msg.length > 60 ? 5000 : 1800);
 }
 async function api(path, body) {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
@@ -600,8 +600,13 @@ function showView() {
 }
 
 async function load() {
+  const data = await api('/api/sessions');
+  checkWaiting(data);
+  apply(data);
+}
+function apply(data) {
   state.stale = false;
-  state.data = await api('/api/sessions');
+  state.data = data;
   const sel = $('project');
   const cur = sel.value;
   const projects = [...new Set(state.data.sessions.map((s) => s.project))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -631,6 +636,66 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+// ---------- avisos ----------
+const NOTIFY_KEY = 'kanban.avisos';
+const canNotify = 'Notification' in window;
+const notifyOn = () => canNotify && Notification.permission === 'granted' && localStorage.getItem(NOTIFY_KEY) === '1';
+let lastSeen = null;
+
+function checkWaiting(data) {
+  const { next, found } = findWaiting(lastSeen, data.sessions);
+  lastSeen = next;
+  if (!found.length || !notifyOn()) return;
+  // Si ya estás viendo el tablero basta con el aviso de la página.
+  const here = document.visibilityState === 'visible' && document.hasFocus();
+  if (here) return toast(found.length === 1 ? `Te espera: ${found[0].session.title}` : `${found.length} sesiones te esperan`);
+  if (found.length > 3) return notify(`${found.length} sesiones te esperan`, found.map((f) => f.session.title).join(', '), 'varias');
+  const minutes = data.config?.ACTIVE_MINUTES || 15;
+  for (const { session: s, reason } of found) {
+    const text = {
+      pregunta: 'Claude te hizo una pregunta.',
+      termino: (s.lastAssistantText || 'Claude terminó su turno.').replace(/[*`#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140),
+      inactiva: `Lleva ${minutes} min sin actividad; quizá espera un permiso.`,
+    }[reason];
+    notify(s.title, `${s.project}: ${text}`, `${s.id}:${s.turnId}:${reason}`, s.id);
+  }
+}
+// tag: si tienes el tablero en varias pestañas, el navegador muestra un solo aviso.
+function notify(title, body, tag, id) {
+  const n = new Notification(title, { body, tag, icon: 'favicon.svg' });
+  n.onclick = () => {
+    window.focus();
+    n.close();
+    if (!id) return;
+    closeDetail();
+    location.hash = '#tablero';
+    load().catch(() => {}).then(() => openDetail(id));
+  };
+}
+function renderNotify() {
+  const on = notifyOn();
+  $('notify').hidden = !canNotify;
+  $('notify').setAttribute('aria-pressed', String(on));
+  $('notify').setAttribute('aria-label', 'Avisos');
+  $('notify').title = on ? 'Te aviso cuando una sesión te espera, mientras esta pestaña esté abierta' : 'Avisarme cuando una sesión me espere';
+  $('notify').replaceChildren(icon(on ? 'bell' : 'bell-off'), el('span', null, 'Avisos'));
+}
+$('notify').addEventListener('click', async () => {
+  if (notifyOn()) {
+    localStorage.setItem(NOTIFY_KEY, '0');
+    toast('Avisos apagados');
+  } else {
+    const permission = await Notification.requestPermission();
+    if (permission === 'granted') {
+      localStorage.setItem(NOTIFY_KEY, '1');
+      notify('Avisos encendidos', 'Te aviso cuando una sesión te espere, mientras la pestaña del tablero esté abierta.', 'prueba');
+      toast('Avisos encendidos. Si no ves uno de prueba, revisa las notificaciones del navegador en Ajustes del Sistema');
+    } else toast('El navegador tiene bloqueados los avisos de esta página. Permítelos desde el ícono junto a la dirección', true);
+  }
+  renderNotify();
+});
+window.addEventListener('storage', (e) => { if (e.key === NOTIFY_KEY) renderNotify(); });
+
 window.addEventListener('hashchange', showView);
 $('sideToggle').addEventListener('click', () => {
   const off = document.body.classList.toggle('side-off');
@@ -638,9 +703,14 @@ $('sideToggle').addEventListener('click', () => {
 });
 
 // Redibujar cortaría un arrastre, cerraría la lista de estado o borraría una nota a medias: se espera a que termines.
-function refresh() {
-  if (drag || /^(TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { state.stale = true; return; }
-  load().catch(() => {});
+// Los avisos no esperan: se revisan con cada lectura.
+async function refresh() {
+  try {
+    const data = await api('/api/sessions');
+    checkWaiting(data);
+    if (drag || /^(TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) state.stale = true;
+    else apply(data);
+  } catch {} // el servidor no responde; se reintenta con el siguiente cambio
 }
 function connect() {
   const es = new EventSource('/api/events');
@@ -650,6 +720,7 @@ function connect() {
 }
 
 hydrateIcons(document);
+renderNotify();
 showView();
 load().catch((e) => {
   $('totals').textContent = 'No se pudieron leer las sesiones.';
