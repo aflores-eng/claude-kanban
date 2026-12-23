@@ -281,13 +281,6 @@ function renderBoard() {
     const section = el('section', { class: 'col', 'data-col': key },
       el('div', { class: 'col-head', title: col.hint }, el('h2', { id: headId }, col.name), el('span', { class: 'count' }, items.length), key === 'terminada' ? icon('check') : null),
       listEl);
-    section.addEventListener('dragover', (e) => { e.preventDefault(); section.classList.add('over'); });
-    section.addEventListener('dragleave', (e) => { if (!section.contains(e.relatedTarget)) section.classList.remove('over'); });
-    section.addEventListener('drop', (e) => {
-      e.preventDefault();
-      section.classList.remove('over');
-      moveTo(e.dataTransfer.getData('text/plain'), key);
-    });
     board.append(section);
     listEl.scrollTop = scrolls[key] || 0;
   }
@@ -320,26 +313,152 @@ function card(s) {
   c.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDetail(s.id, c); }
   });
-  c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', s.id); e.dataTransfer.effectAllowed = 'move'; c.classList.add('dragging'); });
-  c.addEventListener('dragend', () => c.classList.remove('dragging'));
+  c.addEventListener('dragstart', (e) => startDrag(e, s, c));
   return c;
 }
 
-async function moveTo(id, column) {
+// from: rectángulo donde soltaste la tarjeta, si la arrastraste.
+async function moveTo(id, column, from) {
   const s = state.data.sessions.find((x) => x.id === id);
   if (!s || s.column === column) return;
   const before = { column: s.column, manual: s.manual };
-  s.column = column;
-  s.manual = true;
-  render();
+  animateMove(id, () => { s.column = column; s.manual = true; render(); }, from);
   try {
     await api(`/api/sessions/${id}`, { column });
     toast(`Movida a ${COLS[column].name}`);
   } catch (e) {
-    Object.assign(s, before);
-    render();
+    animateMove(id, () => { Object.assign(s, before); render(); });
     toast(`No se pudo mover la sesión: ${e.message}`, true);
   }
+}
+
+// ---------- arrastrar y soltar ----------
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+const MOVE_MS = 260;
+const GAP_MS = 160;
+let drag = null; // { id, card, dx, dy, width, height, col, gap }
+
+const cardEl = (id) => $('board').querySelector(`.card[data-id="${id}"]`);
+function cloneCard(c, width) {
+  const k = c.cloneNode(true);
+  for (const n of ['data-id', 'tabindex', 'role', 'aria-label', 'draggable']) k.removeAttribute(n);
+  k.setAttribute('aria-hidden', 'true');
+  k.classList.remove('dragging');
+  k.style.width = `${width}px`;
+  return k;
+}
+
+function startDrag(e, s, c) {
+  const r = c.getBoundingClientRect();
+  drag = { id: s.id, card: c, dx: e.clientX - r.left, dy: e.clientY - r.top, width: r.width, height: r.height, col: null, gap: null };
+  e.dataTransfer.setData('text/plain', s.id);
+  e.dataTransfer.effectAllowed = 'move';
+  // La imagen que sigue al cursor: una copia inclinada, con margen para que no se corten las esquinas.
+  const ghost = el('div', { class: 'drag-ghost' }, cloneCard(c, r.width));
+  document.body.append(ghost);
+  e.dataTransfer.setDragImage(ghost, drag.dx + 24, drag.dy + 24);
+  setTimeout(() => ghost.remove());
+  c.classList.add('dragging');
+}
+
+function closeGap(gap) {
+  if (!gap) return;
+  if (reduceMotion.matches) return gap.remove();
+  gap.animate([{ height: `${gap.offsetHeight}px`, marginBottom: '0px' }, { height: '0px', marginBottom: '-6px' }], { duration: GAP_MS, easing: EASE, fill: 'forwards' });
+  setTimeout(() => gap.remove(), GAP_MS);
+}
+// Abre el hueco donde la tarjeta va a quedar. El orden lo decide el tablero (fijadas y recientes), no la altura del cursor.
+function openGap(col) {
+  const key = col.dataset.col;
+  const list = col.querySelector('.col-list');
+  const all = visible();
+  const index = all.slice(0, all.findIndex((s) => s.id === drag.id)).filter((s) => s.column === key).length;
+  const gap = el('div', { class: 'gap', 'aria-hidden': 'true' });
+  gap.style.height = `${drag.height}px`;
+  list.insertBefore(gap, list.querySelectorAll('.card')[index] || list.querySelector('.more'));
+  if (!reduceMotion.matches) gap.animate([{ height: '0px', marginBottom: '-6px' }, { height: `${drag.height}px`, marginBottom: '0px' }], { duration: GAP_MS, easing: EASE });
+  return gap;
+}
+function setOver(col) {
+  if (drag.col === col) return;
+  drag.col?.classList.remove('over');
+  closeGap(drag.gap);
+  drag.col = col;
+  drag.gap = null;
+  if (!col || col.contains(drag.card)) return;
+  col.classList.add('over');
+  drag.gap = openGap(col);
+}
+function endDrag() {
+  if (!drag) return;
+  setOver(null);
+  drag.card.classList.remove('dragging');
+  drag = null;
+  if (state.stale) refresh();
+}
+// También cuenta el espacio vacío debajo de una columna corta.
+function columnAt(e) {
+  if (!$('board').contains(e.target)) return null;
+  return e.target.closest('.col') || [...$('board').children].find((c) => {
+    const r = c.getBoundingClientRect();
+    return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top;
+  }) || null;
+}
+document.addEventListener('dragover', (e) => {
+  if (!drag) return;
+  const col = columnAt(e);
+  setOver(col);
+  if (col) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }
+});
+document.addEventListener('drop', (e) => {
+  if (!drag) return;
+  const col = columnAt(e);
+  if (!col) return;
+  e.preventDefault();
+  const { id, dx, dy, width, height } = drag;
+  const from = { left: e.clientX - dx, top: e.clientY - dy, width, height };
+  const s = state.data.sessions.find((x) => x.id === id);
+  if (s && s.column !== col.dataset.col) moveTo(id, col.dataset.col, from);
+  else animateMove(id, () => {}, from);
+  endDrag();
+});
+document.addEventListener('dragend', endDrag);
+
+// Aplica un cambio al tablero: la tarjeta movida vuela a su lugar y las demás se acomodan.
+function animateMove(id, change, from) {
+  if (reduceMotion.matches || $('board').hidden) return change();
+  const rects = new Map([...$('board').querySelectorAll('.card')].map((c) => [c.dataset.id, c.getBoundingClientRect()]));
+  const old = cardEl(id);
+  const start = from || rects.get(id);
+  const flyer = old && cloneCard(old, start.width);
+  change();
+  const target = cardEl(id);
+  if (target) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  for (const c of $('board').querySelectorAll('.card')) {
+    const a = rects.get(c.dataset.id);
+    if (!a || c === target) continue;
+    const dy = a.top - c.getBoundingClientRect().top;
+    if (dy) c.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: EASE });
+  }
+  if (!flyer) return;
+  // Vuela una copia sobre la página, porque el scroll de cada columna recortaría la tarjeta real.
+  flyer.classList.add('flying');
+  flyer.style.left = `${start.left}px`;
+  flyer.style.top = `${start.top}px`;
+  document.body.append(flyer);
+  const tilt = from ? ' rotate(3deg)' : '';
+  if (target) {
+    const b = target.getBoundingClientRect();
+    target.style.visibility = 'hidden';
+    flyer.animate([{ transform: `translate(0, 0)${tilt}` }, { transform: `translate(${b.left - start.left}px, ${b.top - start.top}px)` }], { duration: MOVE_MS, easing: EASE, fill: 'forwards' });
+  } else { // quedó fuera de la vista: filtrada o debajo de "Mostrar más"
+    flyer.animate([{ opacity: 1, transform: `scale(1)${tilt}` }, { opacity: 0, transform: 'scale(.95)' }], { duration: MOVE_MS, easing: EASE, fill: 'forwards' });
+  }
+  setTimeout(() => {
+    flyer.remove();
+    if (target) target.style.visibility = '';
+  }, MOVE_MS);
 }
 
 // ---------- panel de detalle ----------
@@ -518,9 +637,9 @@ $('sideToggle').addEventListener('click', () => {
   $('sideToggle').setAttribute('aria-expanded', String(!off));
 });
 
-// Redibujar cerraría la lista de estado o borraría una nota a medias: se espera a que cierres el detalle.
+// Redibujar cortaría un arrastre, cerraría la lista de estado o borraría una nota a medias: se espera a que termines.
 function refresh() {
-  if (/^(TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { state.stale = true; return; }
+  if (drag || /^(TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { state.stale = true; return; }
   load().catch(() => {});
 }
 function connect() {
