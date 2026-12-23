@@ -1,10 +1,10 @@
 'use strict';
 
 const COLS = {
-  activa: { name: 'Activa', tone: 'info', hint: 'Claude está trabajando ahora', empty: 'Ninguna sesión trabajando ahora.' },
-  esperando: { name: 'Esperándote', tone: 'warn', hint: 'Terminó o te preguntó algo en los últimos días', empty: 'Nada esperando tu respuesta.' },
-  olvidada: { name: 'Olvidada', tone: 'danger', hint: 'Sin actividad desde hace días', empty: 'No hay sesiones olvidadas.' },
-  terminada: { name: 'Terminada', tone: 'ok', hint: 'Arrastra aquí lo que ya cerraste', empty: 'Arrastra aquí las sesiones que ya cerraste.' },
+  activa: { name: 'Activa', tone: 'info', icon: 'bolt', hint: 'Claude está trabajando ahora', empty: 'Ninguna sesión trabajando ahora.' },
+  esperando: { name: 'Esperándote', tone: 'warn', icon: 'message-circle', hint: 'Terminó o te preguntó algo en los últimos días', empty: 'Nada esperando tu respuesta.' },
+  olvidada: { name: 'Olvidada', tone: 'danger', icon: 'clock-hour-4', hint: 'Sin actividad desde hace días', empty: 'No hay sesiones olvidadas.' },
+  terminada: { name: 'Terminada', tone: 'ok', icon: 'circle-check', hint: 'Arrastra aquí lo que ya cerraste', empty: 'Arrastra aquí las sesiones que ya cerraste.' },
 };
 const ORIGIN = {
   cli: { name: 'CLI', icon: 'terminal-2' },
@@ -168,11 +168,11 @@ function renderSide() {
 }
 
 // ---------- resumen ----------
-function tile(label, value, ...context) {
-  return el('div', { class: 'tile' }, el('div', { class: 'label' }, label), el('div', { class: 'value' }, value), el('div', { class: 'context' }, context.flat()));
+function tile(iconName, label, value, ...context) {
+  return el('div', { class: 'tile' }, el('div', { class: 'label' }, icon(iconName), label), el('div', { class: 'value' }, value), el('div', { class: 'context' }, context.flat()));
 }
-function box(title, help, ...children) {
-  return el('section', { class: 'box' }, el('h2', null, title), el('p', { class: 'help' }, help), ...children);
+function box(iconName, title, help, ...children) {
+  return el('section', { class: 'box' }, el('h2', null, icon(iconName), title), el('p', { class: 'help' }, help), ...children);
 }
 // Lista con barra proporcional. rows: [nombre, valor, texto]
 function dist(rows, total) {
@@ -242,17 +242,17 @@ function renderSummary() {
 
   $('summary').replaceChildren(
     el('div', { class: 'tiles' },
-      tile('Pendientes', int(waiting + forgotten), `${waiting} esperándote, ${forgotten} ${forgotten === 1 ? 'olvidada' : 'olvidadas'}, ${active} trabajando`),
-      tile('Costo estimado, 7 días', money(cur), trend),
-      tile('Costo estimado, 30 días', money(total30), total30 ? `En ${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'}` : 'Sin gasto en este periodo'),
-      tile('Archivos sin commit', int(files), repos.size ? `En ${repos.size} ${repos.size === 1 ? 'repo' : 'repos'} con sesiones abiertas` : 'Repos de sesiones abiertas limpios')),
+      tile('message-circle', 'Pendientes', int(waiting + forgotten), `${waiting} esperándote, ${forgotten} ${forgotten === 1 ? 'olvidada' : 'olvidadas'}, ${active} trabajando`),
+      tile('coins', 'Costo estimado, 7 días', money(cur), trend),
+      tile('calendar', 'Costo estimado, 30 días', money(total30), total30 ? `En ${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'}` : 'Sin gasto en este periodo'),
+      tile('file-diff', 'Archivos sin commit', int(files), repos.size ? `En ${repos.size} ${repos.size === 1 ? 'repo' : 'repos'} con sesiones abiertas` : 'Repos de sesiones abiertas limpios')),
     el('div', { class: 'panels' },
-      box('Costo por día', `Últimos 14 días. El día más alto fue de ${money(Math.max(...vals))}.`, bars,
+      box('chart-bar', 'Costo por día', `Últimos 14 días. El día más alto fue de ${money(Math.max(...vals))}.`, bars,
         el('div', { class: 'bars-axis', 'aria-hidden': 'true' }, days14.map((d) => el('span', null, Number(d.slice(8))))),
         el('div', { class: 'legend' }, el('span', null, el('i', { class: 'cur' }), 'Últimos 7 días'), el('span', null, el('i'), '7 días anteriores'))),
-      box('Costo por proyecto', 'Últimos 30 días.', top.length ? dist(top.map(([p, v]) => [p, v, money(v)]), total30) : none('Sin gasto en este periodo.')),
-      box('Costo por modelo', 'Últimos 30 días.', models.length ? dist(models.map(([m, v]) => [m, v, `${money(v)} (${Math.round((v / total30) * 100)} %)`]), total30) : none('Sin gasto en este periodo.')),
-      box('Archivos sin commit', 'En los repos de tus sesiones abiertas.', repoRows.length ? dist(repoRows.slice(0, 6).map(([r, n]) => [r.split('/').pop(), n, `${n} ${n === 1 ? 'archivo' : 'archivos'}`]), files) : none('No hay cambios pendientes.'))),
+      box('folder', 'Costo por proyecto', 'Últimos 30 días.', top.length ? dist(top.map(([p, v]) => [p, v, money(v)]), total30) : none('Sin gasto en este periodo.')),
+      box('cpu', 'Costo por modelo', 'Últimos 30 días.', models.length ? dist(models.map(([m, v]) => [m, v, `${money(v)} (${Math.round((v / total30) * 100)} %)`]), total30) : none('Sin gasto en este periodo.')),
+      box('git-branch', 'Archivos sin commit', 'En los repos de tus sesiones abiertas.', repoRows.length ? dist(repoRows.slice(0, 6).map(([r, n]) => [r.split('/').pop(), n, `${n} ${n === 1 ? 'archivo' : 'archivos'}`]), files) : none('No hay cambios pendientes.'))),
     el('p', { class: 'help footnote' }, 'El costo es una estimación de Claude Code: lo que costarían los tokens de cada sesión a precio de API. Con un plan Pro o Max no es lo que pagas, pero sirve para comparar sesiones y proyectos.'));
 }
 
@@ -270,7 +270,7 @@ function renderBoard() {
     const shown = key === 'terminada' && !state.doneExpanded ? items.slice(0, DONE_VISIBLE) : items;
     const headId = `col-${key}`;
     const listEl = el('div', { class: 'col-list', role: 'list', 'aria-labelledby': headId });
-    if (!items.length) listEl.append(el('p', { class: 'empty' }, filtersActive() ? 'Ninguna sesión coincide con los filtros.' : col.empty));
+    if (!items.length) listEl.append(el('p', { class: 'empty' }, icon(filtersActive() ? 'search' : col.icon), filtersActive() ? 'Ninguna sesión coincide con los filtros.' : col.empty));
     for (const s of shown) listEl.append(card(s));
     if (shown.length < items.length) {
       listEl.append(el('button', { type: 'button', class: 'more', onclick: () => { state.doneExpanded = true; renderBoard(); } }, `Mostrar ${items.length - shown.length} más`));
@@ -279,7 +279,7 @@ function renderBoard() {
     }
 
     const section = el('section', { class: 'col', 'data-col': key },
-      el('div', { class: 'col-head', title: col.hint }, el('h2', { id: headId }, col.name), el('span', { class: 'count' }, items.length), key === 'terminada' ? icon('check') : null),
+      el('div', { class: 'col-head', title: col.hint }, el('span', { class: `col-icon ${col.tone}` }, icon(col.icon)), el('h2', { id: headId }, col.name), el('span', { class: 'count' }, items.length)),
       listEl);
     board.append(section);
     listEl.scrollTop = scrolls[key] || 0;
@@ -290,9 +290,9 @@ function renderBoard() {
 
 function card(s) {
   const flags = [];
-  if (s.lastRole === 'assistant' && (s.column === 'esperando' || s.column === 'olvidada')) flags.push(el('span', { class: 'lozenge warn' }, 'Tu turno'));
-  if (s.git && s.git.dirty && s.column !== 'terminada') flags.push(el('span', { class: 'lozenge danger' }, `${s.git.dirty} sin commit`));
-  if (s.git && s.git.missing) flags.push(el('span', { class: 'lozenge neutral' }, 'Carpeta borrada'));
+  if (s.lastRole === 'assistant' && (s.column === 'esperando' || s.column === 'olvidada')) flags.push(el('span', { class: 'lozenge warn' }, icon('message-circle'), 'Tu turno'));
+  if (s.git && s.git.dirty && s.column !== 'terminada') flags.push(el('span', { class: 'lozenge danger' }, icon('file-diff'), `${s.git.dirty} sin commit`));
+  if (s.git && s.git.missing) flags.push(el('span', { class: 'lozenge neutral' }, icon('alert-triangle'), 'Carpeta borrada'));
   if (s.branch && s.branch !== 'HEAD') flags.push(el('span', { class: 'lozenge plain', title: `Rama ${s.branch}` }, icon('git-branch'), el('span', { class: 'trunc' }, s.branch)));
 
   const summary = s.notes || s.summary || s.lastPrompt;
@@ -462,12 +462,12 @@ function animateMove(id, change, from) {
 }
 
 // ---------- panel de detalle ----------
-function block(title, ...children) {
-  return el('section', { class: 'block' }, el('h3', null, title), ...children);
+function block(iconName, title, ...children) {
+  return el('section', { class: 'block' }, el('h3', null, icon(iconName), title), ...children);
 }
 
-function group(title, ...children) {
-  return el('section', { class: 'group' }, el('h3', null, title), el('div', { class: 'group-body' }, ...children));
+function group(iconName, title, ...children) {
+  return el('section', { class: 'group' }, el('h3', null, icon(iconName), title), el('div', { class: 'group-body' }, ...children));
 }
 
 function openDetail(id, trigger) {
@@ -491,10 +491,10 @@ function openDetail(id, trigger) {
   sel.value = s.column;
   sel.addEventListener('change', () => moveTo(s.id, sel.value).then(() => { if (state.openId === s.id) openDetail(s.id); }));
   side.append(el('div', null,
-    el('div', { class: `status ${COLS[s.column].tone}` }, sel, icon('chevron-down')),
+    el('div', { class: `status ${COLS[s.column].tone}` }, icon(COLS[s.column].icon), sel, icon('chevron-down')),
     s.manual
       ? el('p', { class: 'help' }, 'La pusiste a mano; vuelve a la regla automática cuando haya actividad nueva. ',
-        el('button', { type: 'button', class: 'btn link', 'data-f': 'auto', onclick: () => api(`/api/sessions/${s.id}`, { column: null }).then(load).catch((e) => toast(e.message, true)) }, 'Usar columna automática'))
+        el('button', { type: 'button', class: 'btn link', 'data-f': 'auto', onclick: () => api(`/api/sessions/${s.id}`, { column: null }).then(load).catch((e) => toast(e.message, true)) }, icon('arrow-back-up'), 'Usar columna automática'))
       : el('p', { class: 'help' }, 'Columna automática según la última actividad.')));
 
   // Retomar
@@ -504,7 +504,7 @@ function openDetail(id, trigger) {
   bCopy.onclick = () => navigator.clipboard.writeText(resumeCmd(s)).then(() => toast('Comando copiado'), () => toast('No se pudo copiar el comando', true));
   const bPin = el('button', { type: 'button', class: 'btn', 'data-f': 'pin' }, icon(s.pinned ? 'pinned' : 'pin'), s.pinned ? 'Quitar de arriba' : 'Fijar arriba');
   bPin.onclick = () => api(`/api/sessions/${s.id}`, { pinned: !s.pinned }).then(load).catch((e) => toast(e.message, true));
-  body.append(block('Retomar',
+  body.append(block('terminal-2', 'Retomar',
     s.git && s.git.missing ? el('p', { class: 'help' }, 'La carpeta de esta sesión ya no existe, así que no se puede abrir.') : null,
     el('code', { class: 'cmd' }, resumeCmd(s)), el('div', { class: 'actions' }, bOpen, bCopy, bPin)));
 
@@ -518,12 +518,12 @@ function openDetail(id, trigger) {
     api(`/api/sessions/${s.id}`, { notes: ta.value }).then(() => { toast('Nota guardada'); renderBoard(); }).catch((e) => { s.notes = before; toast(`No se guardó la nota: ${e.message}`, true); });
   };
   ta.addEventListener('blur', () => state.saveNote());
-  const notes = el('section', { class: 'block' }, el('h3', null, el('label', { for: 'notes' }, 'Mis notas')), el('p', { class: 'help' }, 'Se guardan al salir del campo.'), ta);
+  const notes = el('section', { class: 'block' }, el('h3', null, icon('pencil'), el('label', { for: 'notes' }, 'Mis notas')), el('p', { class: 'help' }, 'Se guardan al salir del campo.'), ta);
   body.append(notes);
 
-  if (s.summary) body.append(block('Resumen de Claude', el('p', { class: 'help' }, `Escrito ${ago(s.summaryAt || s.updated)}.`), el('div', { class: 'textbox' }, s.summary)));
-  if (s.lastPrompt) body.append(block('Tu último mensaje', el('div', { class: 'textbox' }, s.lastPrompt)));
-  if (s.lastAssistantText) body.append(block('Última respuesta de Claude', el('div', { class: 'textbox' }, s.lastAssistantText.length > 4000 ? '…' + s.lastAssistantText.slice(-4000) : s.lastAssistantText)));
+  if (s.summary) body.append(block('sparkles', 'Resumen de Claude', el('p', { class: 'help' }, `Escrito ${ago(s.summaryAt || s.updated)}.`), el('div', { class: 'textbox' }, s.summary)));
+  if (s.lastPrompt) body.append(block('user', 'Tu último mensaje', el('div', { class: 'textbox' }, s.lastPrompt)));
+  if (s.lastAssistantText) body.append(block('message-circle', 'Última respuesta de Claude', el('div', { class: 'textbox' }, s.lastAssistantText.length > 4000 ? '…' + s.lastAssistantText.slice(-4000) : s.lastAssistantText)));
 
   // Costo de la sesión
   let costBox = null;
@@ -531,14 +531,14 @@ function openDetail(id, trigger) {
   if (s.costUSD != null) {
     const rows = models.map(([m, u]) => el('tr', null,
       el('td', null, modelName(m)), el('td', null, tokens(u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens)), el('td', null, tokens(u.outputTokens)), el('td', null, money(u.costUSD))));
-    costBox = group('Costo estimado',
+    costBox = group('coins', 'Costo estimado',
       el('p', { class: 'help' }, 'Precio de API de los tokens de esta sesión' + (s.linesAdded != null ? `; cambió +${int(s.linesAdded)} y −${int(s.linesRemoved)} líneas.` : '.')),
       el('table', { class: 'models' },
         el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'Modelo'), el('th', { scope: 'col' }, 'Entrada'), el('th', { scope: 'col' }, 'Salida'), el('th', { scope: 'col' }, 'Costo'))),
         el('tbody', null, rows, el('tr', { class: 'total' }, el('td', null, 'Total'), el('td'), el('td'), el('td', null, money(s.costUSD))))));
   }
 
-  if (s.firstPrompt && s.firstPrompt !== s.lastPrompt) body.append(block('Cómo empezó', el('div', { class: 'textbox' }, s.firstPrompt.slice(0, 3000))));
+  if (s.firstPrompt && s.firstPrompt !== s.lastPrompt) body.append(block('flag', 'Cómo empezó', el('div', { class: 'textbox' }, s.firstPrompt.slice(0, 3000))));
 
   // Datos
   const kv = el('dl', { class: 'kv' });
@@ -553,7 +553,7 @@ function openDetail(id, trigger) {
   add('Última actividad', `${new Date(s.updated).toLocaleString('es-MX')} (${ago(s.updated)})`);
   add('Mensajes', String(s.messages));
   add('ID', el('code', null, s.id));
-  side.append(group('Detalles', kv));
+  side.append(group('info-circle', 'Detalles', kv));
   if (costBox) side.append(costBox);
 
   if (!wasOpen) {
