@@ -23,14 +23,16 @@ Por cada sesión muestra:
 - el estado actual del repo: cuántos archivos tiene sin commit
 - el comando para retomarla (`claude --resume <id>`) y un botón que lo abre en Terminal
 
-## Indicadores
+## Vistas
 
-Arriba del tablero hay cuatro indicadores que respetan los filtros de proyecto y origen:
+A la izquierda está la lista de proyectos; los que tienen sesiones abiertas van primero, con su contador. El proyecto y el origen que elijas filtran las dos vistas:
 
-- **Pendientes:** sesiones en Esperándote y Olvidada.
-- **Costo estimado, 7 días:** comparado con los 7 días anteriores, con una barra por día de las últimas dos semanas.
-- **Costo estimado, 30 días:** reparto por modelo y los tres proyectos que más gastaron.
-- **Archivos sin commit:** en los repos de sesiones que no están terminadas.
+- **Tablero:** las cuatro columnas. Clic en una tarjeta abre el detalle, donde también puedes cambiarla de columna sin arrastrar.
+- **Resumen** (`#resumen`): los indicadores.
+  - **Pendientes:** sesiones en Esperándote y Olvidada.
+  - **Costo estimado, 7 días:** comparado con los 7 días anteriores, con una barra por día de las últimas dos semanas.
+  - **Costo estimado, 30 días:** reparto por proyecto y por modelo.
+  - **Archivos sin commit:** en los repos de sesiones que no están terminadas.
 
 ### Qué es el costo
 
@@ -38,7 +40,7 @@ Claude Code guarda en cada transcript un registro `cost-state` con `totalCostUSD
 
 ## Diseño
 
-El rediseño siguió las reglas de [impeccable](https://github.com/pbakaus/impeccable) en tres iteraciones; el detalle está en [docs/design-iterations.md](docs/design-iterations.md). Los íconos son de [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT), en SVG en línea en `public/icons.js`.
+Interfaz al estilo de Jira. Las reglas están en [DESIGN.md](DESIGN.md), basadas en el análisis de Bitbucket de [awesome-design-md](https://github.com/VoltAgent/awesome-design-md). El historial está en [docs/design-iterations.md](docs/design-iterations.md). Los íconos son de [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT), en SVG en línea en `public/icons.js`.
 
 ## Columnas
 

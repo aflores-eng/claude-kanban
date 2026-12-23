@@ -1,10 +1,10 @@
 'use strict';
 
 const COLS = {
-  activa: { name: 'Activa', hint: 'Claude está trabajando ahora', empty: 'Ninguna sesión trabajando ahora.' },
-  esperando: { name: 'Esperándote', hint: 'Terminó o te preguntó algo en los últimos días', empty: 'Nada esperando tu respuesta.' },
-  olvidada: { name: 'Olvidada', hint: 'Sin actividad desde hace días', empty: 'No hay sesiones olvidadas.' },
-  terminada: { name: 'Terminada', hint: 'Arrastra aquí lo que ya cerraste', empty: 'Arrastra aquí las sesiones que ya cerraste.' },
+  activa: { name: 'Activa', tone: 'info', hint: 'Claude está trabajando ahora', empty: 'Ninguna sesión trabajando ahora.' },
+  esperando: { name: 'Esperándote', tone: 'warn', hint: 'Terminó o te preguntó algo en los últimos días', empty: 'Nada esperando tu respuesta.' },
+  olvidada: { name: 'Olvidada', tone: 'danger', hint: 'Sin actividad desde hace días', empty: 'No hay sesiones olvidadas.' },
+  terminada: { name: 'Terminada', tone: 'ok', hint: 'Arrastra aquí lo que ya cerraste', empty: 'Arrastra aquí las sesiones que ya cerraste.' },
 };
 const ORIGIN = {
   cli: { name: 'CLI', icon: 'terminal-2' },
@@ -12,8 +12,10 @@ const ORIGIN = {
   'claude-vscode': { name: 'VS Code', icon: 'brand-vscode' },
 };
 const DONE_VISIBLE = 8;
+// Colores de avatar: todos dan al menos 4.5:1 con texto blanco.
+const AVATAR_COLORS = ['#1868db', '#206a83', '#4c6b1f', '#803fa5', '#943d73', '#9e4c00', '#ae2e24', '#505258'];
 
-const state = { data: { sessions: [] }, origin: '', openId: null, lastFocus: null, doneExpanded: false, firstPaint: true };
+const state = { data: { sessions: [] }, origin: '', openId: null, lastFocus: null, doneExpanded: false, stale: false };
 const $ = (id) => document.getElementById(id);
 
 // ---------- utilidades ----------
@@ -79,9 +81,11 @@ function toast(msg, isError) {
   const t = $('toast');
   t.textContent = msg;
   t.classList.toggle('error', Boolean(isError));
-  t.classList.add('show');
+  // Popover: así el aviso también se ve encima del detalle, que es un diálogo modal.
+  if (t.matches(':popover-open')) t.hidePopover();
+  t.showPopover();
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), isError ? 4000 : 1800);
+  toastTimer = setTimeout(() => t.hidePopover(), isError ? 4000 : 1800);
 }
 async function api(path, body) {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
@@ -93,23 +97,16 @@ function hydrateIcons(root) {
   for (const n of root.querySelectorAll('[data-icon]')) if (!n.firstChild || n.firstChild.nodeType !== 1 || n.firstChild.tagName !== 'svg') n.prepend(icon(n.dataset.icon));
 }
 
-// Contador animado (idea de Magic UI NumberTicker). Solo en la primera carga y sin movimiento reducido.
-const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-function ticker(node, value, format) {
-  if (!state.firstPaint || reduceMotion.matches || !value) {
-    node.textContent = format(value);
-    return;
-  }
-  const start = performance.now();
-  const dur = 700;
-  const step = (now) => {
-    const t = Math.min(1, (now - start) / dur);
-    const eased = t === 1 ? 1 : 1 - Math.pow(2, -10 * t);
-    node.textContent = format(value * eased);
-    if (t < 1) requestAnimationFrame(step);
-  };
-  node.textContent = format(0);
-  requestAnimationFrame(step);
+function avatar(project) {
+  let h = 0;
+  for (const ch of project) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const a = el('span', { class: 'avatar', 'aria-hidden': 'true' }, (project.match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase());
+  a.style.background = AVATAR_COLORS[h % AVATAR_COLORS.length];
+  return a;
+}
+function originIcon(entrypoint) {
+  const o = ORIGIN[entrypoint] || { name: entrypoint || 'Origen desconocido', icon: 'terminal-2' };
+  return el('span', { class: `type ${ORIGIN[entrypoint] ? entrypoint : ''}`, title: o.name }, icon(o.icon), el('span', { class: 'sr-only' }, o.name));
 }
 
 // ---------- filtros ----------
@@ -136,58 +133,77 @@ function visible() {
   });
 }
 
-// ---------- KPIs ----------
-function kpi(label, iconName, valueNode, ...rest) {
-  return el('div', { class: 'kpi' }, el('div', { class: 'kpi-label' }, icon(iconName), label), valueNode, ...rest);
+// ---------- proyectos ----------
+function selectProject(p) {
+  $('project').value = p;
+  render();
+}
+function renderSide() {
+  const cur = $('project').value;
+  const side = $('side');
+  const focused = side.contains(document.activeElement) ? document.activeElement.dataset.project : null;
+  const scroll = side.scrollTop;
+  const open = new Map();
+  const latest = new Map();
+  for (const s of state.data.sessions) {
+    if (!latest.has(s.project) || s.updated > latest.get(s.project)) latest.set(s.project, s.updated);
+    if (s.column !== 'terminada' && !hiddenByAge(s)) open.set(s.project, (open.get(s.project) || 0) + 1);
+  }
+  const names = [...latest.keys()].sort((a, b) => latest.get(b).localeCompare(latest.get(a)));
+  const item = (p) => {
+    const n = open.get(p);
+    return el('button', { type: 'button', 'data-project': p, title: p, 'aria-current': cur === p ? 'true' : null, onclick: () => selectProject(p) },
+      avatar(p), el('span', { class: 'trunc' }, p),
+      n ? el('span', { class: 'n' }, n, el('span', { class: 'sr-only' }, n === 1 ? ' sesión abierta' : ' sesiones abiertas')) : null);
+  };
+  const withOpen = names.filter((p) => open.has(p));
+  const others = names.filter((p) => !open.has(p));
+  side.replaceChildren(
+    el('button', { type: 'button', 'data-project': '', 'aria-current': cur ? null : 'true', onclick: () => selectProject('') },
+      el('span', { class: 'avatar all' }, icon('folder')), el('span', { class: 'trunc' }, 'Todos los proyectos')),
+    ...(withOpen.length ? [el('h2', null, 'Con sesiones abiertas'), ...withOpen.map(item)] : []),
+    ...(others.length ? [el('h2', null, 'Otros proyectos'), ...others.map(item)] : []));
+  side.scrollTop = scroll;
+  if (focused != null) [...side.querySelectorAll('button')].find((b) => b.dataset.project === focused)?.focus();
 }
 
-function renderKpis() {
+// ---------- resumen ----------
+function tile(label, value, ...context) {
+  return el('div', { class: 'tile' }, el('div', { class: 'label' }, label), el('div', { class: 'value' }, value), el('div', { class: 'context' }, context.flat()));
+}
+function box(title, help, ...children) {
+  return el('section', { class: 'box' }, el('h2', null, title), el('p', { class: 'help' }, help), ...children);
+}
+// Lista con barra proporcional. rows: [nombre, valor, texto]
+function dist(rows, total) {
+  return el('ul', { class: 'dist' }, rows.map(([name, v, text]) => {
+    const fill = el('i');
+    fill.style.width = `${(v / (total || 1)) * 100}%`;
+    return el('li', null, el('span', { class: 'trunc', title: name }, name), el('span', { class: 'v' }, text), el('span', { class: 'track', 'aria-hidden': 'true' }, fill));
+  }));
+}
+
+function renderSummary() {
   const list = scoped(); // el costo cuenta todas las sesiones, aunque estén ocultas por antigüedad
   const onBoard = list.filter((s) => !hiddenByAge(s));
-  const wrap = $('kpis');
-  wrap.replaceChildren();
+  const count = (c) => onBoard.filter((s) => s.column === c).length;
+  const waiting = count('esperando');
+  const forgotten = count('olvidada');
+  const active = count('activa');
 
-  // 1. Pendientes
-  const waiting = onBoard.filter((s) => s.column === 'esperando').length;
-  const forgotten = onBoard.filter((s) => s.column === 'olvidada').length;
-  const active = onBoard.filter((s) => s.column === 'activa').length;
-  const v1 = el('div', { class: 'kpi-value' });
-  ticker(v1, waiting + forgotten, int);
-  wrap.append(
-    kpi('Pendientes', 'message-circle', v1,
-      el('div', { class: 'kpi-context' }, el('strong', null, waiting), ' esperándote y ', el('strong', null, forgotten), forgotten === 1 ? ' olvidada' : ' olvidadas'),
-      el('div', { class: 'kpi-context' }, active ? `${active} trabajando ahora` : 'Ninguna trabajando ahora')),
-  );
-
-  // 2. Costo de los últimos 7 días, contra los 7 anteriores
+  // Costo por día: últimos 7 días contra los 7 anteriores
   const days14 = lastDays(14);
   const perDay = Object.fromEntries(days14.map((d) => [d, 0]));
   for (const s of list) for (const [d, v] of Object.entries(s.costByDay || {})) if (d in perDay) perDay[d] += v;
   const vals = days14.map((d) => perDay[d]);
   const prev = vals.slice(0, 7).reduce((a, b) => a + b, 0);
   const cur = vals.slice(7).reduce((a, b) => a + b, 0);
-  const v2 = el('div', { class: 'kpi-value' });
-  ticker(v2, cur, money);
-  let trend;
-  if (prev > 0.01) {
-    const pct = Math.round(((cur - prev) / prev) * 100);
-    trend = el('div', { class: 'kpi-context' },
-      el('span', { class: pct > 0 ? 'trend-up' : pct < 0 ? 'trend-down' : '' }, `${pct > 0 ? '+' : ''}${pct} %`),
-      ` contra los 7 días anteriores (${money(prev)})`);
-  } else {
-    trend = el('div', { class: 'kpi-context' }, 'Sin gasto en los 7 días anteriores');
-  }
-  const max = Math.max(...vals, 0.01);
-  const bars = el('div', { class: 'bars', role: 'img', 'aria-label': `Costo por día, últimos 14 días: ${days14.map((d, i) => `${d.slice(5)} ${money(vals[i])}`).join(', ')}` },
-    days14.map((d, i) => {
-      const b = el('span', { class: i >= 7 ? 'cur' : '', title: `${new Date(d + 'T12:00').toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' })}: ${money(vals[i])}` });
-      b.style.height = `${Math.max(2, (vals[i] / max) * 100)}%`;
-      return b;
-    }));
-  wrap.append(kpi('Costo estimado, 7 días', 'coins', v2, trend, bars,
-    el('div', { class: 'bars-axis' }, el('span', null, 'hace 14 días'), el('span', null, 'hoy'))));
+  const pct = prev > 0.01 ? Math.round(((cur - prev) / prev) * 100) : null;
+  const trend = pct == null
+    ? ['Sin gasto en los 7 días anteriores']
+    : [el('span', { class: pct > 0 ? 'up' : pct < 0 ? 'down' : '' }, `${pct > 0 ? '+' : ''}${pct} %`), ` contra los 7 anteriores (${money(prev)})`];
 
-  // 3. Costo de los últimos 30 días por proyecto y modelo
+  // Costo de 30 días por proyecto y modelo
   const days30 = new Set(lastDays(30));
   const byProject = {};
   const byModel = {};
@@ -201,27 +217,43 @@ function renderKpis() {
     const sTotal = Object.values(s.models || {}).reduce((a, m) => a + m.costUSD, 0);
     for (const [m, u] of Object.entries(s.models || {})) if (sTotal > 0) byModel[modelName(m)] = (byModel[modelName(m)] || 0) + c * (u.costUSD / sTotal);
   }
-  const v3 = el('div', { class: 'kpi-value' });
-  ticker(v3, total30, money);
-  const top = Object.entries(byProject).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const models = Object.entries(byModel).filter(([, v]) => v / (total30 || 1) >= 0.005).sort((a, b) => b[1] - a[1]);
-  wrap.append(kpi('Costo estimado, 30 días', 'coins', v3,
-    models.length ? el('div', { class: 'kpi-context' }, models.map(([m, v]) => `${m} ${Math.round((v / total30) * 100)} %`).join(', ')) : el('div', { class: 'kpi-context' }, 'Sin gasto en este periodo'),
-    top.length ? el('ul', { class: 'kpi-rows', 'aria-label': 'Proyectos con más costo' }, top.map(([p, v]) => el('li', null, el('span', { class: 'k' }, p), el('span', { class: 'v' }, money(v))))) : null));
+  const desc = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]);
+  const projects = desc(byProject);
+  const top = projects.slice(0, 5);
+  const rest = projects.slice(5);
+  if (rest.length) top.push([`Otros ${rest.length}`, rest.reduce((a, [, v]) => a + v, 0)]);
+  const models = desc(byModel).filter(([, v]) => v / (total30 || 1) >= 0.005);
 
-  // 4. Cambios sin commit en repos de sesiones abiertas
+  // Cambios sin commit en repos de sesiones abiertas
   const repos = new Map();
-  for (const s of onBoard) {
-    if (s.column === 'terminada' || !s.git || !s.git.root || !s.git.dirty) continue;
-    repos.set(s.git.root, s.git.dirty);
-  }
-  const files = [...repos.values()].reduce((a, b) => a + b, 0);
-  const v4 = el('div', { class: 'kpi-value' });
-  ticker(v4, files, int);
-  const topRepos = [...repos.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
-  wrap.append(kpi('Archivos sin commit', 'file-diff', v4,
-    el('div', { class: 'kpi-context' }, repos.size ? `En ${repos.size} ${repos.size === 1 ? 'repo' : 'repos'} con sesiones abiertas` : 'Los repos de tus sesiones abiertas están limpios'),
-    topRepos.length ? el('ul', { class: 'kpi-rows', 'aria-label': 'Repos con más cambios' }, topRepos.map(([r, n]) => el('li', null, el('span', { class: 'k' }, r.split('/').pop()), el('span', { class: 'v' }, `${n} ${n === 1 ? 'archivo' : 'archivos'}`)))) : null));
+  for (const s of onBoard) if (s.column !== 'terminada' && s.git && s.git.root && s.git.dirty) repos.set(s.git.root, s.git.dirty);
+  const repoRows = [...repos.entries()].sort((a, b) => b[1] - a[1]);
+  const files = repoRows.reduce((a, [, n]) => a + n, 0);
+
+  const max = Math.max(...vals, 0.01);
+  const dayName = (d) => new Date(d + 'T12:00').toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' });
+  const bars = el('div', { class: 'bars', role: 'img', 'aria-label': `Costo por día, últimos 14 días: ${days14.map((d, i) => `${dayName(d)} ${money(vals[i])}`).join(', ')}` },
+    days14.map((d, i) => {
+      const b = el('span', { class: i >= 7 ? 'cur' : '', title: `${dayName(d)}: ${money(vals[i])}` });
+      b.style.height = `${(vals[i] / max) * 100}%`;
+      return b;
+    }));
+  const none = (text) => el('p', { class: 'help' }, text);
+
+  $('summary').replaceChildren(
+    el('div', { class: 'tiles' },
+      tile('Pendientes', int(waiting + forgotten), `${waiting} esperándote, ${forgotten} ${forgotten === 1 ? 'olvidada' : 'olvidadas'}, ${active} trabajando`),
+      tile('Costo estimado, 7 días', money(cur), trend),
+      tile('Costo estimado, 30 días', money(total30), total30 ? `En ${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'}` : 'Sin gasto en este periodo'),
+      tile('Archivos sin commit', int(files), repos.size ? `En ${repos.size} ${repos.size === 1 ? 'repo' : 'repos'} con sesiones abiertas` : 'Repos de sesiones abiertas limpios')),
+    el('div', { class: 'panels' },
+      box('Costo por día', `Últimos 14 días. El día más alto fue de ${money(Math.max(...vals))}.`, bars,
+        el('div', { class: 'bars-axis', 'aria-hidden': 'true' }, days14.map((d) => el('span', null, Number(d.slice(8))))),
+        el('div', { class: 'legend' }, el('span', null, el('i', { class: 'cur' }), 'Últimos 7 días'), el('span', null, el('i'), '7 días anteriores'))),
+      box('Costo por proyecto', 'Últimos 30 días.', top.length ? dist(top.map(([p, v]) => [p, v, money(v)]), total30) : none('Sin gasto en este periodo.')),
+      box('Costo por modelo', 'Últimos 30 días.', models.length ? dist(models.map(([m, v]) => [m, v, `${money(v)} (${Math.round((v / total30) * 100)} %)`]), total30) : none('Sin gasto en este periodo.')),
+      box('Archivos sin commit', 'En los repos de tus sesiones abiertas.', repoRows.length ? dist(repoRows.slice(0, 6).map(([r, n]) => [r.split('/').pop(), n, `${n} ${n === 1 ? 'archivo' : 'archivos'}`]), files) : none('No hay cambios pendientes.'))),
+    el('p', { class: 'help footnote' }, 'El costo es una estimación de Claude Code: lo que costarían los tokens de cada sesión a precio de API. Con un plan Pro o Max no es lo que pagas, pero sirve para comparar sesiones y proyectos.'));
 }
 
 // ---------- tablero ----------
@@ -229,6 +261,8 @@ function renderBoard() {
   const list = visible();
   const board = $('board');
   const focusedId = document.activeElement?.closest?.('.card')?.dataset.id;
+  const scrolls = Object.fromEntries([...board.querySelectorAll('.col')].map((c) => [c.dataset.col, c.querySelector('.col-list').scrollTop]));
+  const scrollX = board.scrollLeft;
   board.replaceChildren();
 
   for (const [key, col] of Object.entries(COLS)) {
@@ -244,11 +278,8 @@ function renderBoard() {
       listEl.append(el('button', { type: 'button', class: 'more', onclick: () => { state.doneExpanded = false; renderBoard(); } }, 'Mostrar menos'));
     }
 
-    const dot = el('span', { class: 'dot' });
-    dot.style.background = `var(--s-${key})`;
     const section = el('section', { class: 'col', 'data-col': key },
-      el('div', { class: 'col-head' }, dot, el('h2', { id: headId }, col.name), el('span', { class: 'count' }, items.length)),
-      el('p', { class: 'col-hint' }, col.hint),
+      el('div', { class: 'col-head', title: col.hint }, el('h2', { id: headId }, col.name), el('span', { class: 'count' }, items.length), key === 'terminada' ? icon('check') : null),
       listEl);
     section.addEventListener('dragover', (e) => { e.preventDefault(); section.classList.add('over'); });
     section.addEventListener('dragleave', (e) => { if (!section.contains(e.relatedTarget)) section.classList.remove('over'); });
@@ -258,17 +289,19 @@ function renderBoard() {
       moveTo(e.dataTransfer.getData('text/plain'), key);
     });
     board.append(section);
+    listEl.scrollTop = scrolls[key] || 0;
   }
-  if (focusedId) board.querySelector(`.card[data-id="${focusedId}"]`)?.focus();
+  board.scrollLeft = scrollX;
+  if (focusedId) board.querySelector(`.card[data-id="${focusedId}"]`)?.focus({ preventScroll: true });
 }
 
 function card(s) {
   const flags = [];
-  if (s.lastRole === 'assistant' && (s.column === 'esperando' || s.column === 'olvidada')) flags.push(el('span', { class: 'badge warn' }, icon('message-circle'), 'Tu turno'));
-  if (s.git && s.git.dirty && s.column !== 'terminada') flags.push(el('span', { class: 'badge danger' }, icon('file-diff'), `${s.git.dirty} sin commit`));
-  if (s.git && s.git.missing) flags.push(el('span', { class: 'badge neutral' }, icon('alert-triangle'), 'Carpeta borrada'));
+  if (s.lastRole === 'assistant' && (s.column === 'esperando' || s.column === 'olvidada')) flags.push(el('span', { class: 'lozenge warn' }, 'Tu turno'));
+  if (s.git && s.git.dirty && s.column !== 'terminada') flags.push(el('span', { class: 'lozenge danger' }, `${s.git.dirty} sin commit`));
+  if (s.git && s.git.missing) flags.push(el('span', { class: 'lozenge neutral' }, 'Carpeta borrada'));
+  if (s.branch && s.branch !== 'HEAD') flags.push(el('span', { class: 'lozenge plain', title: `Rama ${s.branch}` }, icon('git-branch'), el('span', { class: 'trunc' }, s.branch)));
 
-  const origin = ORIGIN[s.entrypoint] || { name: s.entrypoint || 'Origen desconocido', icon: 'terminal-2' };
   const summary = s.notes || s.summary || s.lastPrompt;
   const c = el('article', {
     class: 'card', tabindex: '0', role: 'listitem', draggable: 'true', 'data-id': s.id,
@@ -277,11 +310,11 @@ function card(s) {
   el('div', { class: 'card-title' }, s.pinned ? icon('pinned') : null, el('span', null, s.title)),
   summary ? el('div', { class: 'card-summary' }, summary) : null,
   flags.length ? el('div', { class: 'flags' }, flags) : null,
-  el('div', { class: 'meta' },
-    el('span', { class: 'trunc project', title: s.project }, icon('folder'), el('span', { class: 't' }, s.project)),
-    s.branch && s.branch !== 'HEAD' ? el('span', { class: 'trunc branch', title: s.branch }, icon('git-branch'), el('span', { class: 't' }, s.branch)) : null,
-    el('span', { title: origin.name }, icon(origin.icon), el('span', { class: 'sr-only' }, origin.name)),
-    el('span', { class: 'when' }, ago(s.updated))));
+  el('div', { class: 'card-foot' },
+    originIcon(s.entrypoint),
+    el('span', { class: 'trunc', title: s.project }, s.project),
+    el('span', { class: 'when' }, ago(s.updated)),
+    avatar(s.project)));
 
   c.addEventListener('click', () => openDetail(s.id, c));
   c.addEventListener('keydown', (e) => {
@@ -314,6 +347,10 @@ function block(title, ...children) {
   return el('section', { class: 'block' }, el('h3', null, title), ...children);
 }
 
+function group(title, ...children) {
+  return el('section', { class: 'group' }, el('h3', null, title), el('div', { class: 'group-body' }, ...children));
+}
+
 function openDetail(id, trigger) {
   const s = state.data.sessions.find((x) => x.id === id);
   if (!s) return closeDetail();
@@ -321,40 +358,47 @@ function openDetail(id, trigger) {
   state.openId = id;
   if (trigger) state.lastFocus = id;
   $('dTitle').textContent = s.title;
+  $('dCrumbs').replaceChildren(avatar(s.project), el('span', { class: 'trunc' }, s.project), el('span', { 'aria-hidden': 'true' }, '/'), originIcon(s.entrypoint), el('code', { title: s.id }, s.id.slice(0, 8)));
   const body = $('dBody');
-  const scroll = body.scrollTop;
+  const side = $('dSide');
+  const scrollers = [$('dScroll'), body.parentElement, side];
+  const scrolls = wasOpen ? scrollers.map((x) => x.scrollTop) : [0, 0, 0];
+  const focusKey = wasOpen ? document.activeElement?.dataset?.f : null;
   body.replaceChildren();
+  side.replaceChildren();
 
-  // Columna (alternativa a arrastrar, funciona con teclado)
-  const seg = el('div', { class: 'segmented full', role: 'radiogroup', 'aria-label': 'Columna' },
-    Object.entries(COLS).map(([k, c]) => el('button', {
-      type: 'button', role: 'radio', 'aria-checked': String(s.column === k),
-      onclick: () => moveTo(s.id, k).then(() => openDetail(s.id)),
-    }, c.name)));
-  const colHelp = s.manual
-    ? el('p', { class: 'help' }, 'La pusiste a mano; vuelve a la regla automática cuando la sesión tenga actividad nueva. ',
-      el('button', { type: 'button', class: 'btn link', onclick: () => api(`/api/sessions/${s.id}`, { column: null }).then(load).catch((e) => toast(e.message, true)) }, icon('arrow-back-up'), 'Usar columna automática'))
-    : el('p', { class: 'help' }, 'Columna automática según la última actividad.');
-  body.append(block('Columna', colHelp, seg));
+  // Estado (alternativa a arrastrar, funciona con teclado)
+  const sel = el('select', { 'aria-label': 'Columna', 'data-f': 'status' }, Object.entries(COLS).map(([k, c]) => el('option', { value: k }, c.name)));
+  sel.value = s.column;
+  sel.addEventListener('change', () => moveTo(s.id, sel.value).then(() => { if (state.openId === s.id) openDetail(s.id); }));
+  side.append(el('div', null,
+    el('div', { class: `status ${COLS[s.column].tone}` }, sel, icon('chevron-down')),
+    s.manual
+      ? el('p', { class: 'help' }, 'La pusiste a mano; vuelve a la regla automática cuando haya actividad nueva. ',
+        el('button', { type: 'button', class: 'btn link', 'data-f': 'auto', onclick: () => api(`/api/sessions/${s.id}`, { column: null }).then(load).catch((e) => toast(e.message, true)) }, 'Usar columna automática'))
+      : el('p', { class: 'help' }, 'Columna automática según la última actividad.')));
 
   // Retomar
-  const bOpen = el('button', { type: 'button', class: 'btn primary', disabled: s.git && s.git.missing ? true : null }, icon('player-play'), 'Abrir en Terminal');
+  const bOpen = el('button', { type: 'button', class: 'btn primary', 'data-f': 'open', disabled: s.git && s.git.missing ? true : null }, icon('player-play'), 'Abrir en Terminal');
   bOpen.onclick = () => api(`/api/sessions/${s.id}/open`, {}).then(() => toast('Abriendo la sesión en Terminal')).catch((e) => toast(`No se pudo abrir la Terminal: ${e.message}`, true));
-  const bCopy = el('button', { type: 'button', class: 'btn' }, icon('copy'), 'Copiar comando');
+  const bCopy = el('button', { type: 'button', class: 'btn', 'data-f': 'copy' }, icon('copy'), 'Copiar comando');
   bCopy.onclick = () => navigator.clipboard.writeText(resumeCmd(s)).then(() => toast('Comando copiado'), () => toast('No se pudo copiar el comando', true));
-  const bPin = el('button', { type: 'button', class: 'btn', 'aria-pressed': String(s.pinned) }, icon(s.pinned ? 'pinned' : 'pin'), s.pinned ? 'Quitar de arriba' : 'Fijar arriba');
+  const bPin = el('button', { type: 'button', class: 'btn', 'data-f': 'pin' }, icon(s.pinned ? 'pinned' : 'pin'), s.pinned ? 'Quitar de arriba' : 'Fijar arriba');
   bPin.onclick = () => api(`/api/sessions/${s.id}`, { pinned: !s.pinned }).then(load).catch((e) => toast(e.message, true));
   body.append(block('Retomar',
     s.git && s.git.missing ? el('p', { class: 'help' }, 'La carpeta de esta sesión ya no existe, así que no se puede abrir.') : null,
     el('code', { class: 'cmd' }, resumeCmd(s)), el('div', { class: 'actions' }, bOpen, bCopy, bPin)));
 
   // Notas
-  const ta = el('textarea', { id: 'notes', placeholder: 'Qué quedó pendiente, siguiente paso, enlaces…' });
+  const ta = el('textarea', { id: 'notes', 'data-f': 'notes', placeholder: 'Qué quedó pendiente, siguiente paso, enlaces…' });
   ta.value = s.notes;
-  ta.addEventListener('blur', () => {
-    if (ta.value === s.notes) return;
-    api(`/api/sessions/${s.id}`, { notes: ta.value }).then(() => { s.notes = ta.value; toast('Nota guardada'); renderBoard(); }).catch((e) => toast(`No se guardó la nota: ${e.message}`, true));
-  });
+  state.saveNote = () => {
+    const before = s.notes;
+    if (ta.value === before) return;
+    s.notes = ta.value;
+    api(`/api/sessions/${s.id}`, { notes: ta.value }).then(() => { toast('Nota guardada'); renderBoard(); }).catch((e) => { s.notes = before; toast(`No se guardó la nota: ${e.message}`, true); });
+  };
+  ta.addEventListener('blur', () => state.saveNote());
   const notes = el('section', { class: 'block' }, el('h3', null, el('label', { for: 'notes' }, 'Mis notas')), el('p', { class: 'help' }, 'Se guardan al salir del campo.'), ta);
   body.append(notes);
 
@@ -363,15 +407,16 @@ function openDetail(id, trigger) {
   if (s.lastAssistantText) body.append(block('Última respuesta de Claude', el('div', { class: 'textbox' }, s.lastAssistantText.length > 4000 ? '…' + s.lastAssistantText.slice(-4000) : s.lastAssistantText)));
 
   // Costo de la sesión
+  let costBox = null;
   const models = Object.entries(s.models || {}).filter(([, u]) => u.costUSD > 0.0005).sort((a, b) => b[1].costUSD - a[1].costUSD);
   if (s.costUSD != null) {
     const rows = models.map(([m, u]) => el('tr', null,
       el('td', null, modelName(m)), el('td', null, tokens(u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens)), el('td', null, tokens(u.outputTokens)), el('td', null, money(u.costUSD))));
-    body.append(block('Costo estimado',
+    costBox = group('Costo estimado',
       el('p', { class: 'help' }, 'Precio de API de los tokens de esta sesión' + (s.linesAdded != null ? `; cambió +${int(s.linesAdded)} y −${int(s.linesRemoved)} líneas.` : '.')),
       el('table', { class: 'models' },
         el('thead', null, el('tr', null, el('th', { scope: 'col' }, 'Modelo'), el('th', { scope: 'col' }, 'Entrada'), el('th', { scope: 'col' }, 'Salida'), el('th', { scope: 'col' }, 'Costo'))),
-        el('tbody', null, rows, el('tr', { class: 'total' }, el('td', null, 'Total'), el('td'), el('td'), el('td', null, money(s.costUSD)))))));
+        el('tbody', null, rows, el('tr', { class: 'total' }, el('td', null, 'Total'), el('td'), el('td'), el('td', null, money(s.costUSD))))));
   }
 
   if (s.firstPrompt && s.firstPrompt !== s.lastPrompt) body.append(block('Cómo empezó', el('div', { class: 'textbox' }, s.firstPrompt.slice(0, 3000))));
@@ -389,40 +434,61 @@ function openDetail(id, trigger) {
   add('Última actividad', `${new Date(s.updated).toLocaleString('es-MX')} (${ago(s.updated)})`);
   add('Mensajes', String(s.messages));
   add('ID', el('code', null, s.id));
-  body.append(block('Datos', kv));
+  side.append(group('Detalles', kv));
+  if (costBox) side.append(costBox);
 
-  const panel = $('detail');
-  panel.hidden = false;
   if (!wasOpen) {
-    body.scrollTop = 0;
+    $('detail').showModal();
     $('dClose').focus();
-  } else body.scrollTop = scroll;
+  } else if (focusKey) $('detail').querySelector(`[data-f="${focusKey}"]`)?.focus({ preventScroll: true });
+  scrollers.forEach((x, i) => { x.scrollTop = scrolls[i]; });
 }
 
 function closeDetail() {
+  $('detail').close();
+  afterClose();
+}
+function afterClose() {
   if (state.openId == null) return;
   state.openId = null;
-  $('detail').hidden = true;
-  const back = state.lastFocus && document.querySelector(`.card[data-id="${state.lastFocus}"]`);
-  if (back) back.focus();
+  state.saveNote(); // por si quedó una nota a medias
+  document.querySelector(`.card[data-id="${state.lastFocus}"]`)?.focus();
+  if (state.stale) refresh();
 }
+$('detail').addEventListener('close', afterClose); // si el navegador cierra el diálogo por su cuenta
+$('detail').addEventListener('cancel', (e) => { e.preventDefault(); closeDetail(); });
+$('detail').addEventListener('mousedown', (e) => { if (e.target === $('detail')) closeDetail(); }); // clic en el fondo
 
 // ---------- carga y eventos ----------
 function render() {
-  renderKpis();
+  $('pageTitle').textContent = $('project').value || 'Todos los proyectos';
+  const list = scoped();
+  const nProjects = new Set(list.map((s) => s.project)).size;
+  $('totals').textContent = `${list.length} ${list.length === 1 ? 'sesión' : 'sesiones'}` + ($('project').value ? '' : ` en ${nProjects} ${nProjects === 1 ? 'proyecto' : 'proyectos'}`);
+  renderSide();
+  renderSummary();
   renderBoard();
 }
 
+function showView() {
+  const view = location.hash === '#resumen' ? 'resumen' : 'tablero';
+  $('board').hidden = $('searchBox').hidden = view !== 'tablero';
+  $('summary').hidden = view !== 'resumen';
+  for (const a of document.querySelectorAll('.tabs a')) {
+    if (a.dataset.view === view) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+
 async function load() {
+  state.stale = false;
   state.data = await api('/api/sessions');
   const sel = $('project');
   const cur = sel.value;
   const projects = [...new Set(state.data.sessions.map((s) => s.project))].sort((a, b) => a.localeCompare(b, 'es'));
   sel.replaceChildren(el('option', { value: '' }, 'Todos los proyectos'), ...projects.map((p) => el('option', { value: p }, p)));
   sel.value = projects.includes(cur) ? cur : '';
-  $('totals').textContent = `${state.data.sessions.length} sesiones en ${projects.length} proyectos`;
   render();
-  state.firstPaint = false;
   if (state.openId) openDetail(state.openId);
 }
 
@@ -431,28 +497,41 @@ $('origin').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b) return;
   state.origin = b.dataset.value;
-  for (const x of $('origin').querySelectorAll('button')) x.setAttribute('aria-checked', String(x === b));
+  for (const x of $('origin').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
   render();
 });
 $('dClose').addEventListener('click', closeDetail);
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
   if (e.key === 'Escape') {
-    if (document.activeElement === $('q') && $('q').value) { $('q').value = ''; renderBoard(); } else closeDetail();
-  } else if (e.key === '/' && !typing) {
+    if (document.activeElement === $('q') && $('q').value) { $('q').value = ''; renderBoard(); }
+  } else if (e.key === '/' && !typing && !$('detail').open) {
     e.preventDefault();
+    if ($('board').hidden) { location.hash = '#tablero'; showView(); }
     $('q').focus();
   }
 });
 
+window.addEventListener('hashchange', showView);
+$('sideToggle').addEventListener('click', () => {
+  const off = document.body.classList.toggle('side-off');
+  $('sideToggle').setAttribute('aria-expanded', String(!off));
+});
+
+// Redibujar cerraría la lista de estado o borraría una nota a medias: se espera a que cierres el detalle.
+function refresh() {
+  if (/^(TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { state.stale = true; return; }
+  load().catch(() => {});
+}
 function connect() {
   const es = new EventSource('/api/events');
   es.onopen = () => { $('live').classList.add('on'); $('liveText').textContent = 'En vivo'; };
   es.onerror = () => { $('live').classList.remove('on'); $('liveText').textContent = 'Reconectando'; };
-  es.addEventListener('change', () => { if (document.activeElement?.tagName !== 'TEXTAREA') load().catch(() => {}); });
+  es.addEventListener('change', refresh);
 }
 
 hydrateIcons(document);
+showView();
 load().catch((e) => {
   $('totals').textContent = 'No se pudieron leer las sesiones.';
   toast(`Error al cargar: ${e.message}`, true);

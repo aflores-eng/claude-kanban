@@ -63,3 +63,13 @@ Verificado:
 - `prefers-reduced-motion` desactiva transiciones y el contador animado.
 
 Puntuación estimada tras el rediseño: 32/40 (Bueno). Lo que falta para subir: deshacer un movimiento desde el toast y atajos para mover tarjetas con el teclado sin abrir el detalle.
+
+## Iteración 4: estilo Jira
+
+Reemplaza la paleta índigo y la distribución de las iteraciones 2 y 3. Los tokens y sus fuentes están en [DESIGN.md](../DESIGN.md).
+
+- Los proyectos pasan de una lista desplegable a un panel izquierdo. En pantallas de menos de 900px se vuelve a la lista desplegable.
+- Los indicadores pasan a la pestaña Resumen, para que el tablero quede visible sin bajar. Se quitó el contador animado.
+- Cada columna tiene su propio scroll y lo conserva al actualizarse en vivo.
+- El detalle es un diálogo modal de dos columnas; el control segmentado de columna pasa a una lista desplegable de estado.
+- Contraste de los pares de tokens de texto en ambos modos: mínimo 5.2:1.

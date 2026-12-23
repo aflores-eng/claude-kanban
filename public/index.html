@@ -8,47 +8,67 @@
 </head>
 <body>
 <header class="top">
-  <div class="brand">
-    <h1>Sesiones de Claude</h1>
-    <p class="sub" id="totals">Leyendo tus sesiones…</p>
-  </div>
+  <button type="button" class="icon-btn" id="sideToggle" aria-label="Lista de proyectos" aria-controls="side" aria-expanded="true"><span data-icon="layout-sidebar"></span></button>
+  <span class="logo" data-icon="layout-kanban"></span>
+  <span class="brand">Sesiones de Claude</span>
   <div class="live" id="live" role="status"><span class="live-dot"></span><span id="liveText">Conectando</span></div>
 </header>
 
-<div class="toolbar" role="search">
-  <label class="search">
-    <span class="sr-only">Buscar sesiones</span>
-    <span class="search-icon" data-icon="search"></span>
-    <input type="search" id="q" placeholder="Buscar sesiones" title="Busca en el título, los mensajes, el resumen y tus notas" autocomplete="off">
-    <kbd aria-hidden="true">/</kbd>
-  </label>
-  <label class="field">
-    <span class="sr-only">Proyecto</span>
-    <select id="project"><option value="">Todos los proyectos</option></select>
-  </label>
-  <div class="segmented" id="origin" role="radiogroup" aria-label="Origen">
-    <button type="button" role="radio" data-value="" aria-checked="true">Todos</button>
-    <button type="button" role="radio" data-value="cli" aria-checked="false"><span data-icon="terminal-2"></span>CLI</button>
-    <button type="button" role="radio" data-value="claude-desktop" aria-checked="false"><span data-icon="device-desktop"></span>Escritorio</button>
-    <button type="button" role="radio" data-value="claude-vscode" aria-checked="false"><span data-icon="brand-vscode"></span>VS Code</button>
-  </div>
-  <label class="check"><input type="checkbox" id="showOld"> Incluir sesiones de más de 30 días</label>
+<div class="shell">
+  <nav class="side" id="side" aria-label="Proyectos"></nav>
+
+  <main class="main">
+    <div class="page-head">
+      <h1 id="pageTitle">Todos los proyectos</h1>
+      <p class="sub" id="totals">Leyendo tus sesiones…</p>
+    </div>
+    <div class="tabs-row">
+      <nav class="tabs" aria-label="Vistas">
+        <a href="#tablero" data-view="tablero" aria-current="page"><span data-icon="layout-kanban"></span>Tablero</a>
+        <a href="#resumen" data-view="resumen"><span data-icon="chart-bar"></span>Resumen</a>
+      </nav>
+    </div>
+
+    <div class="toolbar" role="search">
+      <label class="search" id="searchBox">
+        <span class="sr-only">Buscar sesiones</span>
+        <span class="search-icon" data-icon="search"></span>
+        <input type="search" id="q" placeholder="Buscar en el tablero" title="Busca en el título, los mensajes, el resumen y tus notas" autocomplete="off">
+        <kbd aria-hidden="true">/</kbd>
+      </label>
+      <label class="field project-field">
+        <span class="sr-only">Proyecto</span>
+        <select id="project"><option value="">Todos los proyectos</option></select>
+      </label>
+      <div class="segmented" id="origin" role="group" aria-label="Origen">
+        <button type="button" data-value="" aria-pressed="true">Todos</button>
+        <button type="button" data-value="cli" aria-pressed="false">CLI</button>
+        <button type="button" data-value="claude-desktop" aria-pressed="false">Escritorio</button>
+        <button type="button" data-value="claude-vscode" aria-pressed="false">VS Code</button>
+      </div>
+      <label class="check"><input type="checkbox" id="showOld"> Incluir sesiones de más de 30 días</label>
+    </div>
+
+    <section class="board" id="board" aria-label="Tablero"></section>
+    <section class="summary" id="summary" aria-label="Resumen" hidden></section>
+  </main>
 </div>
 
-<section class="kpis" id="kpis" aria-label="Indicadores"></section>
-<p class="footnote">El costo es una estimación de Claude Code: lo que costarían los tokens de cada sesión a precio de API. Con un plan Pro o Max no es lo que pagas, pero sirve para comparar sesiones y proyectos.</p>
-
-<main class="board" id="board" aria-label="Tablero"></main>
-
-<aside class="panel" id="detail" role="dialog" aria-modal="false" aria-labelledby="dTitle" hidden>
-  <div class="panel-head">
-    <h2 id="dTitle"></h2>
+<dialog class="modal" id="detail" aria-labelledby="dTitle">
+  <div class="modal-head">
+    <div class="crumbs" id="dCrumbs"></div>
     <button type="button" class="icon-btn" id="dClose" aria-label="Cerrar detalle"><span data-icon="x"></span></button>
   </div>
-  <div class="panel-body" id="dBody"></div>
-</aside>
+  <div class="modal-body" id="dScroll">
+    <div class="modal-main">
+      <h2 id="dTitle"></h2>
+      <div id="dBody" class="stack"></div>
+    </div>
+    <aside class="modal-side stack" id="dSide" aria-label="Detalles de la sesión"></aside>
+  </div>
+</dialog>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" popover="manual"></div>
 
 <script src="icons.js"></script>
 <script src="app.js"></script>
