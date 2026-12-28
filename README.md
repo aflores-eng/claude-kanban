@@ -19,7 +19,7 @@ Por cada sesión muestra:
 - el título (el que le pusiste, o el que generó Claude) y el proyecto, la carpeta, la rama y el enlace al repo
 - el origen: CLI, escritorio o VS Code
 - el resumen de "dónde quedó" que Claude escribe cuando te alejas, si existe
-- tu último mensaje y la última respuesta de Claude
+- tu último mensaje y la última respuesta de Claude, con su formato (listas, tablas, código y enlaces)
 - el estado actual del repo: cuántos archivos tiene sin commit
 - el comando para retomarla (`claude --resume <id>`) y un botón que lo abre en Terminal
 

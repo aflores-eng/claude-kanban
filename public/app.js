@@ -42,6 +42,9 @@ function el(tag, attrs, ...children) {
   for (const c of children.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
   return e;
 }
+// Los nodos vienen de markdown.js; los textos entran como texto, nunca como HTML.
+const toDom = (n) => (typeof n === 'string' ? n : el(n.tag, n.attrs, n.children.map(toDom)));
+const richText = (text) => el('div', { class: 'textbox md' }, parseMarkdown(text).map(toDom));
 const money = (n) => '$' + (n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const int = (n) => Math.round(n).toLocaleString('es-MX');
 function tokens(n) {
@@ -521,9 +524,9 @@ function openDetail(id, trigger) {
   const notes = el('section', { class: 'block' }, el('h3', null, icon('pencil'), el('label', { for: 'notes' }, 'Mis notas')), el('p', { class: 'help' }, 'Se guardan al salir del campo.'), ta);
   body.append(notes);
 
-  if (s.summary) body.append(block('sparkles', 'Resumen de Claude', el('p', { class: 'help' }, `Escrito ${ago(s.summaryAt || s.updated)}.`), el('div', { class: 'textbox' }, s.summary)));
+  if (s.summary) body.append(block('sparkles', 'Resumen de Claude', el('p', { class: 'help' }, `Escrito ${ago(s.summaryAt || s.updated)}.`), richText(s.summary)));
   if (s.lastPrompt) body.append(block('user', 'Tu último mensaje', el('div', { class: 'textbox' }, s.lastPrompt)));
-  if (s.lastAssistantText) body.append(block('message-circle', 'Última respuesta de Claude', el('div', { class: 'textbox' }, s.lastAssistantText.length > 4000 ? '…' + s.lastAssistantText.slice(-4000) : s.lastAssistantText)));
+  if (s.lastAssistantText) body.append(block('message-circle', 'Última respuesta de Claude', richText(s.lastAssistantText)));
 
   // Costo de la sesión
   let costBox = null;
