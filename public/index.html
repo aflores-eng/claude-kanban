@@ -31,28 +31,36 @@
       </nav>
     </div>
 
-    <div class="toolbar" role="search">
-      <label class="search" id="searchBox">
-        <span class="sr-only">Buscar sesiones</span>
-        <span class="search-icon" data-icon="search"></span>
-        <input type="search" id="q" placeholder="Buscar en el tablero" title="Busca en el título, los mensajes, el resumen y tus notas" autocomplete="off">
-        <kbd aria-hidden="true">/</kbd>
-      </label>
-      <label class="field project-field">
-        <span class="sr-only">Proyecto</span>
-        <select id="project"><option value="">Todos los proyectos</option></select>
-      </label>
-      <div class="segmented" id="origin" role="group" aria-label="Origen">
-        <button type="button" data-value="" aria-pressed="true">Todos</button>
-        <button type="button" data-value="cli" aria-pressed="false"><span data-icon="terminal-2"></span>CLI</button>
-        <button type="button" data-value="claude-desktop" aria-pressed="false"><span data-icon="device-desktop"></span>Escritorio</button>
-        <button type="button" data-value="claude-vscode" aria-pressed="false"><span data-icon="brand-vscode"></span>VS Code</button>
+    <div class="view">
+      <!-- Filtros e indicadores: los comparten Tablero y Resumen -->
+      <div class="toolbar">
+        <label class="field project-field">
+          <span class="sr-only">Proyecto</span>
+          <select id="project"><option value="">Todos los proyectos</option></select>
+        </label>
+        <div class="segmented" id="origin" role="group" aria-label="Origen">
+          <button type="button" data-value="" aria-pressed="true">Todos</button>
+          <button type="button" data-value="cli" aria-pressed="false"><span data-icon="terminal-2"></span>CLI</button>
+          <button type="button" data-value="claude-desktop" aria-pressed="false"><span data-icon="device-desktop"></span>Escritorio</button>
+          <button type="button" data-value="claude-vscode" aria-pressed="false"><span data-icon="brand-vscode"></span>VS Code</button>
+        </div>
+        <label class="check"><input type="checkbox" id="showOld"> <span>Incluir sesiones de más de <span id="oldDays">30 días</span></span></label>
       </div>
-      <label class="check"><input type="checkbox" id="showOld"> <span>Incluir sesiones de más de <span id="oldDays">30 días</span></span></label>
-    </div>
 
-    <section class="board" id="board" aria-label="Tablero"></section>
-    <section class="summary" id="summary" aria-label="Resumen" hidden></section>
+      <section class="tiles" id="tiles" aria-label="Indicadores"></section>
+
+      <div class="search-row" id="searchRow" role="search">
+        <label class="search">
+          <span class="sr-only">Buscar sesiones</span>
+          <span class="search-icon" data-icon="search"></span>
+          <input type="search" id="q" placeholder="Buscar en el tablero" title="Busca en el título, los mensajes, el resumen y tus notas" autocomplete="off">
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+      </div>
+
+      <section class="board" id="board" aria-label="Tablero"></section>
+      <section class="summary" id="summary" aria-label="Resumen" hidden></section>
+    </div>
   </main>
 </div>
 

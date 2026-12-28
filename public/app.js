@@ -197,7 +197,7 @@ function renderSide() {
   if (focused != null) [...side.querySelectorAll('button')].find((b) => b.dataset.project === focused)?.focus();
 }
 
-// ---------- resumen ----------
+// ---------- indicadores y resumen ----------
 function tile(iconName, label, value, ...context) {
   return el('div', { class: 'tile' }, el('div', { class: 'label' }, icon(iconName), label), el('div', { class: 'value' }, value), el('div', { class: 'context' }, context.flat()));
 }
@@ -213,6 +213,7 @@ function dist(rows, total) {
   }));
 }
 
+// Las tarjetas (#tiles) se ven en las dos vistas; los paneles (#summary), solo en Resumen.
 function renderSummary() {
   const list = scoped(); // el costo cuenta todas las sesiones, aunque estén ocultas por antigüedad
   const onBoard = list.filter((s) => !hiddenByAge(s));
@@ -270,12 +271,12 @@ function renderSummary() {
     }));
   const none = (text) => el('p', { class: 'help' }, text);
 
+  $('tiles').replaceChildren(
+    tile('message-circle', 'Pendientes', int(waiting + forgotten), `${waiting} esperándote, ${forgotten} ${forgotten === 1 ? 'olvidada' : 'olvidadas'}, ${active} trabajando`),
+    tile('coins', 'Costo estimado, 7 días', money(cur), trend),
+    tile('calendar', 'Costo estimado, 30 días', money(total30), total30 ? `En ${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'}` : 'Sin gasto en este periodo'),
+    tile('file-diff', 'Archivos sin commit', int(files), repos.size ? `En ${repos.size} ${repos.size === 1 ? 'repo' : 'repos'} con sesiones abiertas` : 'Repos de sesiones abiertas limpios'));
   $('summary').replaceChildren(
-    el('div', { class: 'tiles' },
-      tile('message-circle', 'Pendientes', int(waiting + forgotten), `${waiting} esperándote, ${forgotten} ${forgotten === 1 ? 'olvidada' : 'olvidadas'}, ${active} trabajando`),
-      tile('coins', 'Costo estimado, 7 días', money(cur), trend),
-      tile('calendar', 'Costo estimado, 30 días', money(total30), total30 ? `En ${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'}` : 'Sin gasto en este periodo'),
-      tile('file-diff', 'Archivos sin commit', int(files), repos.size ? `En ${repos.size} ${repos.size === 1 ? 'repo' : 'repos'} con sesiones abiertas` : 'Repos de sesiones abiertas limpios')),
     el('div', { class: 'panels' },
       box('chart-bar', 'Costo por día', `Últimos 14 días. El día más alto fue de ${money(Math.max(...vals))}.`, bars,
         el('div', { class: 'bars-axis', 'aria-hidden': 'true' }, days14.map((d) => el('span', null, Number(d.slice(8))))),
@@ -653,7 +654,7 @@ function render() {
 
 function showView() {
   const view = location.hash === '#resumen' ? 'resumen' : 'tablero';
-  $('board').hidden = $('searchBox').hidden = view !== 'tablero';
+  $('board').hidden = $('searchRow').hidden = view !== 'tablero';
   $('summary').hidden = view !== 'resumen';
   for (const a of document.querySelectorAll('.tabs a')) {
     if (a.dataset.view === view) a.setAttribute('aria-current', 'page');

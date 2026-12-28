@@ -25,14 +25,17 @@ Por cada sesión muestra:
 
 ## Vistas
 
-A la izquierda está la lista de proyectos; los que tienen sesiones abiertas van primero, con su contador. Los worktrees y las subcarpetas de un repositorio se agrupan con él; un submódulo cuenta como proyecto aparte. El proyecto y el origen que elijas filtran las dos vistas:
+A la izquierda está la lista de proyectos; los que tienen sesiones abiertas van primero, con su contador. Los worktrees y las subcarpetas de un repositorio se agrupan con él; un submódulo cuenta como proyecto aparte. El proyecto y el origen que elijas filtran las dos vistas, y las dos muestran arriba los mismos indicadores:
 
-- **Tablero:** las cuatro columnas. Clic en una tarjeta abre el detalle, donde también puedes cambiarla de columna sin arrastrar.
-- **Resumen** (`#resumen`): los indicadores.
-  - **Pendientes:** sesiones en Esperándote y Olvidada.
-  - **Costo estimado, 7 días:** comparado con los 7 días anteriores, con una barra por día de las últimas dos semanas.
-  - **Costo estimado, 30 días:** reparto por proyecto y por modelo.
-  - **Archivos sin commit:** en los repos de sesiones que no están terminadas.
+- **Pendientes:** sesiones en Esperándote y Olvidada.
+- **Costo estimado, 7 días:** comparado con los 7 días anteriores.
+- **Costo estimado, 30 días.**
+- **Archivos sin commit:** en los repos de sesiones que no están terminadas.
+
+Debajo cambia lo que ves:
+
+- **Tablero:** la búsqueda y las cuatro columnas. Clic en una tarjeta abre el detalle, donde también puedes cambiarla de columna sin arrastrar.
+- **Resumen** (`#resumen`): el detalle de los indicadores, con el costo por día de las últimas dos semanas, el de 30 días por proyecto y por modelo, y los archivos sin commit por repo.
 
 ### Qué es el costo
 
