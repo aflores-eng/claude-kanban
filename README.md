@@ -54,7 +54,9 @@ Interfaz al estilo de Jira. Las reglas están en [DESIGN.md](DESIGN.md), basadas
 | Olvidada | 3 días o más sin actividad |
 | Terminada | Solo a mano (arrastra la tarjeta) |
 
-Si mueves una tarjeta a mano, se queda ahí hasta que la sesión tenga actividad nueva; entonces vuelve a la regla automática. El mensaje que sale al moverla trae **Deshacer** durante 8 segundos; también sirve Cmd+Z o Ctrl+Z. Las sesiones con más de 30 días se ocultan, salvo que actives "Mostrar antiguas".
+Si mueves una tarjeta a mano, se queda ahí hasta que la sesión tenga actividad nueva; entonces vuelve a la regla automática. El mensaje que sale al moverla trae **Deshacer** durante 8 segundos; también sirve Cmd+Z o Ctrl+Z. Las sesiones con más de 30 días se ocultan, salvo que actives "Incluir sesiones de más de 30 días".
+
+**Terminada** muestra solo lo que moviste ahí hoy; **Mostrar todas** trae las demás. Al buscar siempre se revisan todas.
 
 Puedes cambiar los umbrales con variables de entorno:
 
@@ -82,3 +84,7 @@ Las pruebas se corren con `npm test`.
 ## Seguridad
 
 El servidor solo escucha en `127.0.0.1` y rechaza peticiones de otros orígenes, para que ninguna página web abierta en tu navegador pueda usarlo.
+
+## Licencia
+
+[MIT](LICENSE). No cubre el material de terceros: los íconos de Tabler (MIT, de sus autores) ni el análisis de getdesign.md en que se basa `DESIGN.md`, que tiene [su propia licencia](https://getdesign.md/license).

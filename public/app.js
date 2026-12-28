@@ -11,7 +11,6 @@ const ORIGIN = {
   'claude-desktop': { name: 'App de escritorio', icon: 'device-desktop' },
   'claude-vscode': { name: 'VS Code', icon: 'brand-vscode' },
 };
-const DONE_VISIBLE = 8;
 // Colores de avatar: todos dan al menos 4.5:1 con texto blanco.
 const AVATAR_COLORS = ['#1868db', '#206a83', '#4c6b1f', '#803fa5', '#943d73', '#9e4c00', '#ae2e24', '#505258'];
 
@@ -163,6 +162,17 @@ function visible() {
   });
 }
 
+// Terminada muestra solo lo que cerraste hoy, salvo que pidas todas o estés buscando.
+function onlyToday() {
+  return !state.doneExpanded && !$('q').value.trim();
+}
+function finishedToday(s) {
+  return Boolean(s.columnAt) && dayKey(new Date(s.columnAt)) === dayKey(new Date());
+}
+function shownIn(key, list) {
+  return list.filter((s) => s.column === key && (key !== 'terminada' || !onlyToday() || finishedToday(s)));
+}
+
 // ---------- proyectos ----------
 function selectProject(p) {
   $('project').value = p;
@@ -298,25 +308,37 @@ function renderBoard() {
 
   for (const [key, col] of Object.entries(COLS)) {
     const items = list.filter((s) => s.column === key);
-    const shown = key === 'terminada' && !state.doneExpanded ? items.slice(0, DONE_VISIBLE) : items;
+    const shown = shownIn(key, list);
+    const today = key === 'terminada' && onlyToday();
     const headId = `col-${key}`;
     const listEl = el('div', { class: 'col-list', role: 'list', 'aria-labelledby': headId });
-    if (!items.length) listEl.append(el('p', { class: 'empty' }, icon(filtersActive() ? 'search' : col.icon), filtersActive() ? 'Ninguna sesión coincide con los filtros.' : col.empty));
+    if (!shown.length) {
+      const [emptyIcon, text] = items.length ? [col.icon, 'Hoy no has terminado ninguna sesión.']
+        : filtersActive() ? ['search', 'Ninguna sesión coincide con los filtros.'] : [col.icon, col.empty];
+      listEl.append(el('p', { class: 'empty' }, icon(emptyIcon), text));
+    }
     for (const s of shown) listEl.append(card(s));
-    if (shown.length < items.length) {
-      listEl.append(el('button', { type: 'button', class: 'more', onclick: () => { state.doneExpanded = true; renderBoard(); } }, `Mostrar ${items.length - shown.length} más`));
-    } else if (key === 'terminada' && state.doneExpanded && items.length > DONE_VISIBLE) {
-      listEl.append(el('button', { type: 'button', class: 'more', onclick: () => { state.doneExpanded = false; renderBoard(); } }, 'Mostrar menos'));
+    let more = null;
+    if (key === 'terminada' && !$('q').value.trim() && (state.doneExpanded || shown.length < items.length)) {
+      more = el('button', { type: 'button', class: 'more', onclick: toggleDone }, state.doneExpanded ? 'Mostrar solo las de hoy' : `Mostrar todas (${items.length})`);
     }
 
     const section = el('section', { class: 'col', 'data-col': key },
-      el('div', { class: 'col-head', title: col.hint }, el('span', { class: `col-icon ${col.tone}` }, icon(col.icon)), el('h2', { id: headId }, col.name), el('span', { class: 'count' }, items.length)),
-      listEl);
+      el('div', { class: 'col-head', title: col.hint }, el('span', { class: `col-icon ${col.tone}` }, icon(col.icon)), el('h2', { id: headId }, col.name), el('span', { class: 'count' }, shown.length), today ? el('span', { class: 'help' }, 'Hoy') : null),
+      listEl, more);
     board.append(section);
     listEl.scrollTop = scrolls[key] || 0;
   }
   board.scrollLeft = scrollX;
   if (focusedId) board.querySelector(`.card[data-id="${focusedId}"]`)?.focus({ preventScroll: true });
+}
+
+function toggleDone() {
+  state.doneExpanded = !state.doneExpanded;
+  renderBoard();
+  const col = $('board').querySelector('[data-col="terminada"]');
+  col.querySelector('.col-list').scrollTop = 0;
+  col.querySelector('.more')?.focus({ preventScroll: true }); // el botón se volvió a crear
 }
 
 function card(s) {
@@ -357,7 +379,7 @@ async function moveTo(id, column, from) {
   if (!s || s.column === column) return;
   const before = { column: s.column, manual: s.manual, columnAt: s.columnAt };
   hideToast(); // el "Deshacer" anterior ya no aplica
-  animateMove(id, () => { s.column = column; s.manual = true; render(); }, from);
+  animateMove(id, () => { s.column = column; s.manual = true; s.columnAt = new Date().toISOString(); render(); }, from);
   try {
     await api(`/api/sessions/${id}`, { column });
     toast(`Movida a ${COLS[column].name}`, false, () => undoMove(id, before));
@@ -432,10 +454,10 @@ function openGap(col) {
   const key = col.dataset.col;
   const list = col.querySelector('.col-list');
   const all = visible();
-  const index = all.slice(0, all.findIndex((s) => s.id === drag.id)).filter((s) => s.column === key).length;
+  const index = shownIn(key, all.slice(0, all.findIndex((s) => s.id === drag.id))).length;
   const gap = el('div', { class: 'gap', 'aria-hidden': 'true' });
   gap.style.height = `${drag.height}px`;
-  list.insertBefore(gap, list.querySelectorAll('.card')[index] || list.querySelector('.more'));
+  list.insertBefore(gap, list.querySelectorAll('.card')[index] || null);
   if (!reduceMotion.matches) gap.animate([{ height: '0px', marginBottom: '-6px' }, { height: `${drag.height}px`, marginBottom: '0px' }], { duration: GAP_MS, easing: EASE });
   return gap;
 }
@@ -511,7 +533,7 @@ function animateMove(id, change, from) {
     const b = target.getBoundingClientRect();
     target.style.visibility = 'hidden';
     flyer.animate([{ transform: `translate(0, 0)${tilt}` }, { transform: `translate(${b.left - start.left}px, ${b.top - start.top}px)` }], { duration: MOVE_MS, easing: EASE, fill: 'forwards' });
-  } else { // quedó fuera de la vista: filtrada o debajo de "Mostrar más"
+  } else { // quedó fuera de la vista: filtrada, o terminada otro día
     flyer.animate([{ opacity: 1, transform: `scale(1)${tilt}` }, { opacity: 0, transform: 'scale(.95)' }], { duration: MOVE_MS, easing: EASE, fill: 'forwards' });
   }
   setTimeout(() => {

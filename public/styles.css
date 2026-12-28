@@ -162,7 +162,7 @@ svg.ic { width: 16px; height: 16px; flex: none; stroke-width: 1.75; }
 .col-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 2px 6px 8px; }
 .empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 8px; color: var(--text-2); text-align: center; }
 .empty svg.ic { width: 24px; height: 24px; stroke-width: 1.5; }
-.more { flex: none; height: 32px; border: 0; border-radius: 4px; background: transparent; color: var(--text-2); font-weight: 500; }
+.more { flex: none; height: 32px; margin: 0 6px 6px; border: 0; border-radius: 4px; background: transparent; color: var(--text-2); font-weight: 500; }
 .more:hover { background: var(--neutral-bg); }
 
 .card { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 4px; background: var(--surface); box-shadow: var(--shadow-card); cursor: pointer; }
