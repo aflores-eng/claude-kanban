@@ -66,7 +66,7 @@ Puntuación estimada tras el rediseño: 32/40 (Bueno). Lo que falta para subir: 
 
 ## Iteración 4: estilo Jira
 
-Reemplaza la paleta índigo y la distribución de las iteraciones 2 y 3. Los tokens y sus fuentes están en [DESIGN.md](../DESIGN.md).
+Reemplaza la paleta índigo y la distribución de las iteraciones 2 y 3. Las reglas actuales están en [DESIGN.md](../DESIGN.md).
 
 - Los proyectos pasan de una lista desplegable a un panel izquierdo. En pantallas de menos de 900px se vuelve a la lista desplegable.
 - Los indicadores pasan a la pestaña Resumen, para que el tablero quede visible sin bajar. Se quitó el contador animado.

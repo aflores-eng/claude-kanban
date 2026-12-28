@@ -43,7 +43,7 @@ Claude Code guarda en cada transcript un registro `cost-state` con `totalCostUSD
 
 ## Diseño
 
-Interfaz al estilo de Jira. Las reglas están en [DESIGN.md](DESIGN.md), basadas en el análisis de Bitbucket de [awesome-design-md](https://github.com/VoltAgent/awesome-design-md). El historial está en [docs/design-iterations.md](docs/design-iterations.md). Los íconos son de [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT), en SVG en línea en `public/icons.js`.
+Interfaz al estilo de Jira. Las reglas están en [DESIGN.md](DESIGN.md). El historial está en [docs/design-iterations.md](docs/design-iterations.md). Los íconos son de [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT), en SVG en línea en `public/icons.js`.
 
 ## Columnas
 
@@ -87,4 +87,4 @@ El servidor solo escucha en `127.0.0.1` y rechaza peticiones de otros orígenes,
 
 ## Licencia
 
-[MIT](LICENSE). No cubre el material de terceros: los íconos de Tabler (MIT, de sus autores) ni el análisis de getdesign.md en que se basa `DESIGN.md`, que tiene [su propia licencia](https://getdesign.md/license).
+[MIT](LICENSE). Los íconos de Tabler son de sus autores y también usan la licencia MIT.
