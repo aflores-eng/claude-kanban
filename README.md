@@ -51,7 +51,7 @@ Interfaz al estilo de Jira. Las reglas están en [DESIGN.md](DESIGN.md), basadas
 | Olvidada | 3 días o más sin actividad |
 | Terminada | Solo a mano (arrastra la tarjeta) |
 
-Si mueves una tarjeta a mano, se queda ahí hasta que la sesión tenga actividad nueva; entonces vuelve a la regla automática. Las sesiones con más de 30 días se ocultan, salvo que actives "Mostrar antiguas".
+Si mueves una tarjeta a mano, se queda ahí hasta que la sesión tenga actividad nueva; entonces vuelve a la regla automática. El mensaje que sale al moverla trae **Deshacer** durante 8 segundos; también sirve Cmd+Z o Ctrl+Z. Las sesiones con más de 30 días se ocultan, salvo que actives "Mostrar antiguas".
 
 Puedes cambiar los umbrales con variables de entorno:
 

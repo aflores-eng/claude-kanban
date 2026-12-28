@@ -75,6 +75,7 @@ async function buildSessions() {
         column,
         autoColumn: auto,
         manual: Boolean(manualValid),
+        columnAt: manualValid ? m.columnAt : null,
         old,
         notes: m.notes || '',
         pinned: Boolean(m.pinned),
@@ -188,7 +189,9 @@ const server = http.createServer(async (req, res) => {
           delete entry.columnAt;
         } else if (body.column) {
           entry.column = body.column;
-          entry.columnAt = new Date().toISOString();
+          // Al deshacer un movimiento llega la fecha que tenía, para que venza cuando debía.
+          const at = Date.parse(body.columnAt);
+          entry.columnAt = new Date(at <= Date.now() ? at : Date.now()).toISOString();
         }
         if ('notes' in body) entry.notes = String(body.notes).slice(0, 5000);
         if ('pinned' in body) entry.pinned = Boolean(body.pinned);

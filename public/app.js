@@ -80,15 +80,42 @@ function resumeCmd(s) {
   return `cd '${(s.cwd || '').replace(/'/g, "'\\''")}' && claude --resume ${s.id}`;
 }
 let toastTimer;
-function toast(msg, isError) {
+let toastUndo = null; // función del botón "Deshacer" mientras se ve
+function toast(msg, isError, undo) {
   const t = $('toast');
-  t.textContent = msg;
+  toastUndo = undo || null;
+  t.replaceChildren(msg, ...(undo ? [el('button', { type: 'button', title: 'También con Cmd+Z o Ctrl+Z', onclick: runUndo }, icon('arrow-back-up'), 'Deshacer')] : []));
   t.classList.toggle('error', Boolean(isError));
-  // Popover: así el aviso también se ve encima del detalle, que es un diálogo modal.
+  placeToast();
+  hideToastIn(undo ? 8000 : isError || msg.length > 60 ? 5000 : 1800);
+}
+// Popover: así el aviso se ve encima del detalle. Va dentro del diálogo mientras está abierto,
+// porque un diálogo modal bloquea los clics en todo lo que queda fuera.
+function placeToast() {
+  const t = $('toast');
   if (t.matches(':popover-open')) t.hidePopover();
+  const home = $('detail').open ? $('detail') : document.body;
+  if (t.parentNode !== home) home.append(t);
   t.showPopover();
+}
+function hideToastIn(ms) {
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.hidePopover(), isError || msg.length > 60 ? 5000 : 1800);
+  toastTimer = setTimeout(() => {
+    const t = $('toast');
+    // No lo quita mientras tienes el mouse o el foco en "Deshacer".
+    if (toastUndo && (t.matches(':hover') || t.contains(document.activeElement))) return hideToastIn(1000);
+    hideToast();
+  }, ms);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastUndo = null;
+  if ($('toast').matches(':popover-open')) $('toast').hidePopover();
+}
+function runUndo() {
+  const undo = toastUndo;
+  hideToast();
+  if (undo) undo();
 }
 async function api(path, body) {
   const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
@@ -327,14 +354,39 @@ function card(s) {
 async function moveTo(id, column, from) {
   const s = state.data.sessions.find((x) => x.id === id);
   if (!s || s.column === column) return;
-  const before = { column: s.column, manual: s.manual };
+  const before = { column: s.column, manual: s.manual, columnAt: s.columnAt };
+  hideToast(); // el "Deshacer" anterior ya no aplica
   animateMove(id, () => { s.column = column; s.manual = true; render(); }, from);
   try {
     await api(`/api/sessions/${id}`, { column });
-    toast(`Movida a ${COLS[column].name}`);
+    toast(`Movida a ${COLS[column].name}`, false, () => undoMove(id, before));
   } catch (e) {
     animateMove(id, () => { Object.assign(s, before); render(); });
     toast(`No se pudo mover la sesión: ${e.message}`, true);
+  }
+}
+
+// Regresa la tarjeta a como estaba: a su regla automática, o a mano con la fecha que tenía.
+async function undoMove(id, before) {
+  const show = (values) => {
+    const s = state.data.sessions.find((x) => x.id === id); // la lista pudo recargarse mientras tanto
+    if (!s) return null;
+    const old = { column: s.column, manual: s.manual, columnAt: s.columnAt };
+    animateMove(id, () => { Object.assign(s, values); render(); });
+    if (state.openId === id) openDetail(id);
+    else setTimeout(() => { // mientras vuela está oculta y no acepta el foco
+      if (document.activeElement === document.body) cardEl(id)?.focus({ preventScroll: true });
+    }, MOVE_MS + 20);
+    return old;
+  };
+  const moved = show(before);
+  if (!moved) return;
+  try {
+    await api(`/api/sessions/${id}`, before.manual ? { column: before.column, columnAt: before.columnAt } : { column: null });
+    toast(`De vuelta en ${COLS[before.column].name}`);
+  } catch (e) {
+    show(moved);
+    toast(`No se pudo deshacer: ${e.message}`, true);
   }
 }
 
@@ -577,6 +629,7 @@ function closeDetail() {
 function afterClose() {
   if (state.openId == null) return;
   state.openId = null;
+  if (toastUndo) placeToast(); // que "Deshacer" no se cierre con el diálogo
   state.saveNote(); // por si quedó una nota a medias
   document.querySelector(`.card[data-id="${state.lastFocus}"]`)?.focus();
   if (state.stale) refresh();
@@ -642,6 +695,9 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     if ($('board').hidden) { location.hash = '#tablero'; showView(); }
     $('q').focus();
+  } else if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && toastUndo && !drag && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) {
+    e.preventDefault();
+    runUndo();
   }
 });
 
