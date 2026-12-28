@@ -583,6 +583,8 @@ $('detail').addEventListener('mousedown', (e) => { if (e.target === $('detail'))
 
 // ---------- carga y eventos ----------
 function render() {
+  const oldDays = state.data.config?.OLD_DAYS ?? 30;
+  $('oldDays').textContent = `${oldDays} ${oldDays === 1 ? 'día' : 'días'}`;
   $('pageTitle').textContent = $('project').value || 'Todos los proyectos';
   const list = scoped();
   const nProjects = new Set(list.map((s) => s.project)).size;
