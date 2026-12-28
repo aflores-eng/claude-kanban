@@ -25,7 +25,7 @@ Por cada sesión muestra:
 
 ## Vistas
 
-A la izquierda está la lista de proyectos; los que tienen sesiones abiertas van primero, con su contador. El proyecto y el origen que elijas filtran las dos vistas:
+A la izquierda está la lista de proyectos; los que tienen sesiones abiertas van primero, con su contador. Los worktrees y las subcarpetas de un repositorio se agrupan con él; un submódulo cuenta como proyecto aparte. El proyecto y el origen que elijas filtran las dos vistas:
 
 - **Tablero:** las cuatro columnas. Clic en una tarjeta abre el detalle, donde también puedes cambiarla de columna sin arrastrar.
 - **Resumen** (`#resumen`): los indicadores.

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { scanAll, PROJECTS_DIR, UUID_RE } = require('./scanner');
 const { createBoard } = require('./board');
+const { gitInfo, projectOf } = require('./git');
 
 const PORT = Number(process.env.PORT || 4777);
 const HOST = '127.0.0.1';
@@ -23,54 +24,12 @@ const COLUMNS = ['activa', 'esperando', 'olvidada', 'terminada'];
 const board = createBoard(DATA_DIR);
 board.read(); // si hay que recuperar el archivo, o no se puede leer, mejor saberlo al arrancar
 
-// ---------- info de git por carpeta (con caché) ----------
-const gitCache = new Map(); // cwd -> { at, info }
-function git(cwd, args) {
-  return new Promise((resolve) => {
-    execFile('git', ['-C', cwd, ...args], { timeout: 3000 }, (err, stdout) => resolve(err ? null : stdout.trim()));
-  });
-}
-async function gitInfo(cwd) {
-  if (!cwd) return null;
-  const c = gitCache.get(cwd);
-  if (c && Date.now() - c.at < 60_000) return c.info;
-  let info = null;
-  if (fs.existsSync(cwd)) {
-    const top = await git(cwd, ['rev-parse', '--show-toplevel']);
-    if (top) {
-      const [branch, status, remote] = await Promise.all([
-        git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']),
-        git(cwd, ['status', '--porcelain']),
-        git(cwd, ['remote', 'get-url', 'origin']),
-      ]);
-      info = {
-        root: top,
-        branch,
-        dirty: status ? status.split('\n').filter(Boolean).length : 0,
-        remote: remote ? remote.replace(/^git@([^:]+):/, 'https://$1/').replace(/\.git$/, '') : null,
-      };
-    } else {
-      info = { root: null };
-    }
-  } else {
-    info = { missing: true };
-  }
-  gitCache.set(cwd, { at: Date.now(), info });
-  return info;
-}
-
 // ---------- clasificación ----------
 function autoColumn(s, now) {
   const ageMs = now - Date.parse(s.updated);
   if (ageMs < ACTIVE_MINUTES * 60_000 && !s.askId && !(s.lastRole === 'assistant' && s.lastStopReason === 'end_turn')) return 'activa';
   if (ageMs < FORGOTTEN_DAYS * 86_400_000) return 'esperando';
   return 'olvidada';
-}
-
-function projectLabel(cwd) {
-  if (!cwd) return 'Desconocido';
-  if (cwd.includes('/Application Support/Claude/scratch-workspaces/')) return 'Sin carpeta';
-  return path.basename(cwd);
 }
 
 async function buildSessions() {
@@ -92,7 +51,7 @@ async function buildSessions() {
       return {
         id: s.id,
         title: s.customTitle || s.agentName || s.aiTitle || (s.firstPrompt || '').slice(0, 80) || 'Sin título',
-        project: projectLabel(s.cwd),
+        ...projectOf(s.cwd, gits[s.cwd]),
         cwd: s.cwd,
         branch: s.gitBranch,
         entrypoint: s.entrypoint,

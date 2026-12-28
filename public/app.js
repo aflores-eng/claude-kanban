@@ -129,7 +129,7 @@ function visible() {
   return scoped().filter((s) => {
     if (hiddenByAge(s)) return false;
     if (q) {
-      const hay = [s.title, s.firstPrompt, s.lastPrompt, s.summary, s.notes, s.project, s.branch].join(' ').toLowerCase();
+      const hay = [s.title, s.firstPrompt, s.lastPrompt, s.summary, s.notes, s.project, s.worktree, s.branch].join(' ').toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -229,8 +229,8 @@ function renderSummary() {
 
   // Cambios sin commit en repos de sesiones abiertas
   const repos = new Map();
-  for (const s of onBoard) if (s.column !== 'terminada' && s.git && s.git.root && s.git.dirty) repos.set(s.git.root, s.git.dirty);
-  const repoRows = [...repos.entries()].sort((a, b) => b[1] - a[1]);
+  for (const s of onBoard) if (s.column !== 'terminada' && s.git && s.git.root && s.git.dirty) repos.set(s.git.root, [s.worktree ? `${s.project} / ${s.worktree}` : s.project, s.git.dirty]);
+  const repoRows = [...repos.values()].sort((a, b) => b[1] - a[1]);
   const files = repoRows.reduce((a, [, n]) => a + n, 0);
 
   const max = Math.max(...vals, 0.01);
@@ -255,7 +255,7 @@ function renderSummary() {
         el('div', { class: 'legend' }, el('span', null, el('i', { class: 'cur' }), 'Últimos 7 días'), el('span', null, el('i'), '7 días anteriores'))),
       box('folder', 'Costo por proyecto', 'Últimos 30 días.', top.length ? dist(top.map(([p, v]) => [p, v, money(v)]), total30) : none('Sin gasto en este periodo.')),
       box('cpu', 'Costo por modelo', 'Últimos 30 días.', models.length ? dist(models.map(([m, v]) => [m, v, `${money(v)} (${Math.round((v / total30) * 100)} %)`]), total30) : none('Sin gasto en este periodo.')),
-      box('git-branch', 'Archivos sin commit', 'En los repos de tus sesiones abiertas.', repoRows.length ? dist(repoRows.slice(0, 6).map(([r, n]) => [r.split('/').pop(), n, `${n} ${n === 1 ? 'archivo' : 'archivos'}`]), files) : none('No hay cambios pendientes.'))),
+      box('git-branch', 'Archivos sin commit', 'En los repos de tus sesiones abiertas.', repoRows.length ? dist(repoRows.slice(0, 6).map(([r, n]) => [r, n, `${n} ${n === 1 ? 'archivo' : 'archivos'}`]), files) : none('No hay cambios pendientes.'))),
     el('p', { class: 'help footnote' }, 'El costo es una estimación de Claude Code: lo que costarían los tokens de cada sesión a precio de API. Con un plan Pro o Max no es lo que pagas, pero sirve para comparar sesiones y proyectos.'));
 }
 
@@ -297,6 +297,9 @@ function card(s) {
   if (s.git && s.git.dirty && s.column !== 'terminada') flags.push(el('span', { class: 'lozenge danger' }, icon('file-diff'), `${s.git.dirty} sin commit`));
   if (s.git && s.git.missing) flags.push(el('span', { class: 'lozenge neutral' }, icon('alert-triangle'), 'Carpeta borrada'));
   if (s.branch && s.branch !== 'HEAD') flags.push(el('span', { class: 'lozenge plain', title: `Rama ${s.branch}` }, icon('git-branch'), el('span', { class: 'trunc' }, s.branch)));
+
+  // La rama de un worktree casi siempre lleva su nombre; si no, se muestra aparte.
+  if (s.worktree && !(s.branch || '').includes(s.worktree)) flags.push(el('span', { class: 'lozenge plain', title: `Worktree ${s.worktree}` }, icon('folder'), el('span', { class: 'trunc' }, s.worktree)));
 
   const summary = s.notes || s.summary || s.lastPrompt;
   const c = el('article', {
@@ -547,6 +550,7 @@ function openDetail(id, trigger) {
   const kv = el('dl', { class: 'kv' });
   const add = (k, v) => kv.append(el('dt', null, k), el('dd', null, v ?? '—'));
   add('Proyecto', s.project);
+  if (s.worktree) add('Worktree', s.worktree);
   add('Carpeta', el('code', null, s.cwd || '—'));
   add('Rama de la sesión', s.branch || '—');
   if (s.git && s.git.remote) add('Repositorio', el('a', { href: s.git.remote, target: '_blank', rel: 'noopener' }, s.git.remote.replace(/^https?:\/\//, '')));
